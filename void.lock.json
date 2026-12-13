@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "source": {},
+  "resolved": {
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "QUIZ_ROOM",
+          "class_name": "QuizRoomDurableObject"
+        }
+      ]
+    },
+    "migrations": [
+      {
+        "tag": "void-durable-quiz-room-v1",
+        "new_sqlite_classes": ["QuizRoomDurableObject"]
+      }
+    ]
+  },
+  "text": "{\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"QUIZ_ROOM\",\n        \"class_name\": \"QuizRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-quiz-room-v1\",\n      \"new_sqlite_classes\": [\n        \"QuizRoomDurableObject\"\n      ]\n    }\n  ]\n}\n"
+}
