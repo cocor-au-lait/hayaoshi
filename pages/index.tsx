@@ -1,122 +1,76 @@
-import { Form, useForm } from "@void/react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { Props } from "./index.server";
 import "./style.css";
 
-export default function HomePage({ messages }: Props) {
-  const form = useForm("/", { text: "" });
+const roomNames = ["ぷりん", "だんご", "かすてら", "まかろん"];
+const animalNames = ["きつね", "らっこ", "ねこ", "うさぎ"];
+const roomIcons = ["🍮", "🍡", "🍰", "🍪"];
+const animalIcons = ["🦊", "🦦", "🐈", "🐇"];
+
+function randomIndex(length: number) {
+  return Math.floor(Math.random() * length);
+}
+
+export default function HomePage() {
+  const [roomIndex, setRoomIndex] = useState(0);
+  const [animalIndex, setAnimalIndex] = useState(0);
+  const [roomName, setRoomName] = useState(() => roomNames[roomIndex]);
+  const [hostName, setHostName] = useState(() => animalNames[animalIndex]);
+  const [code, setCode] = useState("");
+
+  useEffect(() => {
+    shuffleRoom();
+    shuffleHost();
+  }, []);
+
+  function shuffleRoom() {
+    const index = randomIndex(roomNames.length);
+    setRoomIndex(index);
+    setRoomName(roomNames[index]);
+  }
+
+  function shuffleHost() {
+    const index = randomIndex(animalNames.length);
+    setAnimalIndex(index);
+    setHostName(animalNames[index]);
+  }
 
   return (
-    <main className="starter">
-      <section id="center" aria-labelledby="welcome-title">
-        <div className="hero">
-          <img className="base" src="/stack.svg" width="170" height="179" alt="" />
-          <img className="framework" src="/react.svg" alt="React logo" />
-          <img className="void" src="/void.svg" alt="Void logo" />
-        </div>
-        <div className="starter-intro">
-          <h1 id="welcome-title">Welcome to Void</h1>
-          <div className="starter-description">
-            <p>
-              This starter is running in Pages mode. The list below is loaded from your database in <code>pages/index.server.ts</code>.
-            </p>
-            <p>API example: <a href="/api/hello">/api/hello</a></p>
-          </div>
-        </div>
+    <main className="home">
+      <header className="topbar">
+        <a className="brand" href="/">🎈 <span>はやおしのへや</span></a>
+        <span className="badge">開発中</span>
+      </header>
+      <section className="hero">
+        <p className="eyebrow">みんなであつまって、ひらめきを競おう</p>
+        <h1>ひらめいたら、<br /><span>いちばんに。</span></h1>
+        <p className="intro">好きな問題を持ち寄って、友だちと早押しクイズ。<br />観戦だけでも楽しめる、小さなクイズのへや。</p>
+        <div className="illustration" aria-hidden="true"><span>💡</span><span>⚡</span><span>🎉</span></div>
       </section>
-      <div className="ticks" aria-hidden="true"></div>
-      <section className="starter-demo" aria-labelledby="messages-title">
-        <div className="demo-content">
-          <h2 id="messages-title">Messages</h2>
-          {messages.length === 0 ? (
-            <p className="empty-state">
-              No messages yet. Run <code>void db seed</code> to load the sample row from <code>db/seed.ts</code>.
-            </p>
-          ) : (
-            <ul className="messages">
-              {messages.map((message) => (
-                <li key={message.id}>
-                  <strong>{message.text}</strong>
-                  <small>{String(message.createdAt)}</small>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Form form={form} className="message-form">
-            <label htmlFor="message-text">Message</label>
-            <div className="message-fields">
-              <input id="message-text" name="text" value={form.data.text} onChange={(event) => form.setData("text", event.target.value)} required maxLength={1000} />
-              <Button type="submit" disabled={form.pending}>Add message</Button>
-            </div>
-          </Form>
-        </div>
+      <section className="choices" aria-label="ルームの操作">
+        <article className="card create">
+          <div className="card-icon">✨</div>
+          <h2>へやをつくる</h2>
+          <p>ホストになって、クイズをはじめよう。</p>
+          <label htmlFor="room-name">へやの名前</label>
+          <div className="field"><span aria-hidden="true">{roomIcons[roomIndex]}</span><input id="room-name" maxLength={30} value={roomName} onChange={(event) => setRoomName(event.target.value)} /><button type="button" onClick={shuffleRoom} aria-label="へやの名前を再抽選">↻</button></div>
+          <label htmlFor="host-name">あなたの名前</label>
+          <div className="field"><span aria-hidden="true">{animalIcons[animalIndex]}</span><input id="host-name" maxLength={30} value={hostName} onChange={(event) => setHostName(event.target.value)} /><button type="button" onClick={shuffleHost} aria-label="あなたの名前を再抽選">↻</button></div>
+          <Button className="action" disabled>へやをつくる</Button>
+          <small>ルーム作成機能を準備中です</small>
+        </article>
+        <article className="card join">
+          <div className="card-icon">🔑</div>
+          <h2>へやにはいる</h2>
+          <p>教えてもらったコードで参加しよう。</p>
+          <label htmlFor="room-code">ルームコード</label>
+          <div className="field"><input id="room-code" placeholder="コードを入力" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} /></div>
+          <Button className="action" variant="outline" disabled>へやにはいる</Button>
+          <small>入室機能を準備中です</small>
+          <div className="note">👀 <span>参加するか、観戦するかは入室時に選べます。</span></div>
+        </article>
       </section>
-      <div className="ticks" aria-hidden="true"></div>
-      <section id="next-steps" aria-label="Resources">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://void.cloud/guide/quickstart" target="_blank" rel="noreferrer">
-                Quickstart
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank" rel="noreferrer">
-                <img className="button-icon" src="/react.svg" alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Void community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/voidzero-dev/void" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://discord.gg/cC6TEVFKSx" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/deploytovoid" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/voidzero.dev" target="_blank" rel="noreferrer">
-                <svg className="button-icon" role="presentation" aria-hidden="true">
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-      <div className="ticks" aria-hidden="true"></div>
-      <div id="spacer" aria-hidden="true"></div>
+      <footer>ひらめきが集まる場所。</footer>
     </main>
   );
 }
