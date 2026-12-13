@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { LocalRoom } from "@/components/local-room";
+import { animals } from "@/lib/avatars";
 import "./style.css";
 
 const profileSchema = z.object({
@@ -13,6 +14,8 @@ const sessionSchema = profileSchema.extend({
   code: z.string().min(1).max(80),
   memberId: z.string().min(1),
   token: z.string().min(32).optional(),
+  roomName: z.string().max(30).optional(),
+  roomIcon: z.string().max(20).optional(),
   mode: z.enum(["create", "player", "spectator"]),
 });
 type Session = z.infer<typeof sessionSchema>;
@@ -30,9 +33,9 @@ function readStored<T>(key: string, schema: z.ZodType<T>) {
   }
 }
 const roomNames = ["ぷりん", "だんご", "かすてら", "まかろん"];
-const animalNames = ["きつね", "らっこ", "ねこ", "うさぎ"];
+const animalNames = animals.map((animal) => animal.name);
 const roomIcons = ["🍮", "🍡", "🍰", "🍪"];
-const animalIcons = ["🦊", "🦦", "🐈", "🐇"];
+const animalIcons = animals.map((animal) => animal.icon);
 
 function randomIndex(length: number) {
   return Math.floor(Math.random() * length);
@@ -42,7 +45,7 @@ export default function HomePage() {
   const [roomIndex, setRoomIndex] = useState(0);
   const [animalIndex, setAnimalIndex] = useState(0);
   const [roomName, setRoomName] = useState(() => roomNames[roomIndex]);
-  const [hostName, setHostName] = useState(() => animalNames[animalIndex]);
+  const [hostName, setHostName] = useState<string>(() => animalNames[animalIndex] ?? "");
   const [code, setCode] = useState("");
   const [mode, setMode] = useState<"player" | "spectator">("player");
   const [session, setSession] = useState<Session | null>(null);
@@ -133,7 +136,7 @@ export default function HomePage() {
   function shuffleHost() {
     const index = randomIndex(animalNames.length);
     setAnimalIndex(index);
-    setHostName(animalNames[index]);
+    setHostName(animalNames[index] ?? "");
   }
 
   if (session) {
@@ -142,6 +145,8 @@ export default function HomePage() {
         code={session.code}
         memberId={session.memberId}
         token={session.token ?? ""}
+        roomName={session.roomName ?? ""}
+        roomIcon={session.roomIcon ?? ""}
         name={session.name}
         icon={session.icon}
         mode={session.mode}
@@ -236,14 +241,14 @@ export default function HomePage() {
           </select>
         </label>
         <Button
-          disabled={!hostName?.trim()}
+          disabled={!hostName.trim()}
           onClick={() => {
             enterRoom(
               {
                 code,
                 memberId: crypto.randomUUID(),
                 mode,
-                name: hostName ?? "",
+                name: hostName,
                 icon: animalIcons[animalIndex] ?? "🦊",
               },
               true,
@@ -344,14 +349,16 @@ export default function HomePage() {
           </div>
           <Button
             className="mt-6 h-12 w-full"
-            disabled={!import.meta.env.DEV || !hostName?.trim() || !roomName?.trim()}
+            disabled={!import.meta.env.DEV || !hostName.trim() || !roomName?.trim()}
             onClick={() => {
               enterRoom(
                 {
                   code: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
+                  roomName: roomName ?? "",
+                  roomIcon: roomIcons[roomIndex] ?? "🍮",
                   memberId: crypto.randomUUID(),
                   mode: "create",
-                  name: hostName ?? "",
+                  name: hostName,
                   icon: animalIcons[animalIndex] ?? "🦊",
                 },
                 false,
@@ -402,14 +409,14 @@ export default function HomePage() {
           <Button
             className="mt-6 h-12 w-full"
             variant="outline"
-            disabled={!import.meta.env.DEV || !code.trim() || !hostName?.trim()}
+            disabled={!import.meta.env.DEV || !code.trim() || !hostName.trim()}
             onClick={() => {
               enterRoom(
                 {
                   code: code.trim(),
                   memberId: crypto.randomUUID(),
                   mode,
-                  name: hostName ?? "",
+                  name: hostName,
                   icon: animalIcons[animalIndex] ?? "🦊",
                 },
                 true,

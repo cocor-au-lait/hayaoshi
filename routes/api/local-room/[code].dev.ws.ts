@@ -41,6 +41,8 @@ const ClientMessage = z.object({
     .regex(/^[a-zA-Z0-9-]+$/),
   token: z.string().min(32).max(128).optional(),
   name: z.string().max(30).optional(),
+  roomName: z.string().max(30).optional(),
+  roomIcon: z.string().max(20).optional(),
   icon: z.string().max(20).optional(),
   role: z.enum(["player", "spectator"]).optional(),
   questionId: z.string().max(80).optional(),
@@ -175,6 +177,8 @@ export default defineRoom({
         };
         room = {
           hostId: host.id,
+          name: event.roomName?.trim() || "クイズのへや",
+          icon: event.roomIcon || "🍮",
           phase: "preparing",
           started: false,
           members: [host],

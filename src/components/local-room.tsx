@@ -8,6 +8,8 @@ import { compressQuestionImage } from "@/lib/image-client";
 const roomSchema = z.object({
   phase: z.enum(["preparing", "open", "closed", "revealed", "finished"]),
   started: z.boolean(),
+  name: z.string(),
+  icon: z.string(),
   totalQuestions: z.number(),
   questionNumber: z.number(),
   questions: z.array(
@@ -51,6 +53,8 @@ interface Props {
   code: string;
   memberId: string;
   token: string;
+  roomName: string;
+  roomIcon: string;
   name: string;
   icon: string;
   mode: "create" | "player" | "spectator";
@@ -65,6 +69,8 @@ export function LocalRoom({
   code,
   memberId,
   token,
+  roomName,
+  roomIcon,
   name,
   icon,
   mode,
@@ -120,6 +126,8 @@ export function LocalRoom({
           type: mode === "create" && !resume && !joined.current ? "create" : "join",
           memberId,
           token,
+          roomName,
+          roomIcon,
           name,
           icon,
           role: mode === "create" ? "player" : mode,
@@ -235,7 +243,7 @@ export function LocalRoom({
       socket.current = null;
       connection.close();
     };
-  }, [code, memberId, token, name, icon, mode, resume, onJoined, attempt]);
+  }, [code, memberId, token, roomName, roomIcon, name, icon, mode, resume, onJoined, attempt]);
 
   function send(type: string, fields: Operation = {}) {
     if (socket.current?.readyState !== WebSocket.OPEN) {
@@ -251,6 +259,9 @@ export function LocalRoom({
   const current = room?.question;
   const host = mode === "create";
   const myAnswer = current?.answers.find((item) => item.memberId === memberId);
+  const ranking =
+    room?.members.filter((member) => member.role === "player").sort((a, b) => b.score - a.score) ??
+    [];
 
   useEffect(() => {
     // 入力中のスペースとキーの自動リピートを早押しとして扱わない。
@@ -279,7 +290,9 @@ export function LocalRoom({
     <main className="mx-auto max-w-4xl space-y-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold">クイズのへや</h1>
+          <h1 className="text-2xl font-bold">
+            {room ? room.icon + " " + room.name : "クイズのへや"}
+          </h1>
           <p className="text-muted-foreground">コード {code} · ローカル開発用</p>
         </div>
         <Button
@@ -670,14 +683,12 @@ export function LocalRoom({
             )}
             {room.phase === "finished" && (
               <ol className="space-y-2">
-                {[...room.members]
-                  .filter((member) => member.role === "player")
-                  .sort((a, b) => b.score - a.score)
-                  .map((member) => (
-                    <li key={member.id}>
-                      {member.icon} {member.name}　{member.score} 点
-                    </li>
-                  ))}
+                {ranking.map((member) => (
+                  <li key={member.id}>
+                    {ranking.findIndex((item) => item.score === member.score) + 1} 位　{member.icon}{" "}
+                    {member.name}　{member.score} 点
+                  </li>
+                ))}{" "}
               </ol>
             )}
           </section>

@@ -25,6 +25,8 @@ export interface Question {
 
 export interface Room {
   hostId: string;
+  name?: string;
+  icon?: string;
   phase: Phase;
   started: boolean;
   members: Array<Member>;
@@ -232,6 +234,8 @@ export function viewRoom(room: Room, memberId: string) {
   const showSolution = viewer.role === "host" || room.phase === "revealed";
   return {
     phase: room.phase,
+    name: room.name ?? "クイズのへや",
+    icon: room.icon ?? "🍮",
     started: room.started,
     totalQuestions: room.questions?.length ?? (room.question ? 1 : 0),
     questionNumber:
