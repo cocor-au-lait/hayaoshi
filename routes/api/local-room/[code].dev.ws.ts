@@ -40,6 +40,30 @@ const ClientMessage = z.object({
   showAnswer: z.boolean().optional(),
 });
 
+const errorMessages = {
+  このルームは作成できません:
+    "このルームは作成できません。ホーム画面から新しいルームを作成してください。",
+  ルームに入室できません:
+    "ルームが見つからないか、参加情報が不足しています。コードと名前を確認してください。",
+  ルームに入室してください: "接続を確認できませんでした。再接続してください。",
+  "Invalid member": "名前またはアイコンを確認してください。ルームが満員の場合は入室できません。",
+  "Member name or icon is already in use":
+    "名前またはアイコンが使われています。別のものを選んでください。",
+  "The game has already started": "ゲーム開始後は観戦で参加できます。",
+  "Host permission required": "この操作はホストだけが行えます。",
+  "Player permission required": "早押しは参戦者だけが行えます。",
+  "Question is no longer active": "問題の状態が変わりました。画面を確認してから操作してください。",
+  "Invalid question": "問題文と正答を入力してください。",
+  "Question is not ready": "問題を保存してから出題してください。",
+  "Invalid answer": "早押し後に 1,000 文字以内で回答してください。",
+  "Invalid report": "正誤を申告できませんでした。画面を確認してください。",
+  "Answer already reported": "この問題の正誤は申告済みです。",
+  "Answer has not been revealed": "正答を公開してから次の問題へ進んでください。",
+  "Cannot finish now": "問題を締め切り、正答を公開してから終了してください。",
+  "Member permission required": "ルームへの参加情報を確認できませんでした。",
+};
+
+// 内部エラーをそのまま画面へ出さず、操作できる案内へ変換する。
 const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), room: z.unknown(), memberId: z.string() }),
   z.object({ type: z.literal("error"), message: z.string(), code: z.string().optional() }),
@@ -173,7 +197,11 @@ export default defineRoom({
     } catch (error) {
       await ctx.connection.send({
         type: "error",
-        message: error instanceof Error ? error.message : "操作に失敗しました",
+        message:
+          error instanceof Error
+            ? (Object.entries(errorMessages).find(([key]) => key === error.message)?.[1] ??
+              "操作に失敗しました。入力やルームの状態を確認して、もう一度お試しください。")
+            : "操作に失敗しました。もう一度お試しください。",
       });
     }
   },

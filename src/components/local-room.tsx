@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 // サーバーから受け取る状態を検証してから画面に反映する。
@@ -63,22 +64,35 @@ export function LocalRoom({
   const [room, setRoom] = useState<RoomView | null>(null);
   const [message, setMessage] = useState("");
   const [errorCode, setErrorCode] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [connected, setConnected] = useState(false);
   const [question, setQuestion] = useState("");
   const [solution, setSolution] = useState("");
   const [answer, setAnswer] = useState("");
   const [showAnswer, setShowAnswer] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const restoredQuestion = useRef<string | null>(null);
+  const joined = useRef(false);
 
   useEffect(() => {
     const url = new URL(`/api/local-room/${encodeURIComponent(code)}`, window.location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const connection = new WebSocket(url);
     socket.current = connection;
+    // 応答がない接続を接続中のまま放置せず、再試行できるようにする。
+    const timer = window.setTimeout(() => {
+      if (socket.current === connection) {
+        socket.current = null;
+        connection.close();
+        setMessage("サーバーから応答がありません。接続先を確認して再試行してください。");
+        setErrorCode("DISCONNECTED");
+        setConnected(false);
+      }
+    }, 10_000);
     connection.addEventListener("open", () => {
       connection.send(
         JSON.stringify({
-          type: mode === "create" && !resume ? "create" : "join",
+          type: mode === "create" && !resume && !joined.current ? "create" : "join",
           memberId,
           name,
           icon,
@@ -87,16 +101,32 @@ export function LocalRoom({
       );
     });
     connection.addEventListener("message", (event) => {
-      const payload: unknown = JSON.parse(String(event.data));
+      window.clearTimeout(timer);
+      let payload: unknown;
+      try {
+        payload = JSON.parse(String(event.data));
+      } catch {
+        setMessage("サーバーからの応答を読み取れませんでした。再試行してください。");
+        setErrorCode("DISCONNECTED");
+        setConnected(false);
+        return;
+      }
       if (typeof payload !== "object" || payload === null || !("type" in payload)) {
+        setMessage("サーバーからの応答を読み取れませんでした。再接続してください。");
+        setErrorCode("DISCONNECTED");
+        setConnected(false);
         return;
       }
       if (payload.type === "state" && "room" in payload) {
         const parsed = roomSchema.safeParse(payload.room);
         if (parsed.success) {
           setRoom(parsed.data);
-          setMessage("");
-          setErrorCode("");
+          setConnected(true);
+          if (!joined.current) {
+            setMessage("");
+            setErrorCode("");
+          }
+          joined.current = true;
           const current = parsed.data.question;
           if (current && restoredQuestion.current !== current.id) {
             restoredQuestion.current = current.id;
@@ -108,6 +138,10 @@ export function LocalRoom({
             restoredQuestion.current = null;
           }
           onJoined();
+        } else {
+          setMessage("ルーム情報を読み取れませんでした。再接続してください。");
+          setErrorCode("DISCONNECTED");
+          setConnected(false);
         }
       }
       if (payload.type === "error" && "message" in payload) {
@@ -118,23 +152,28 @@ export function LocalRoom({
       }
     });
     connection.addEventListener("close", () => {
+      window.clearTimeout(timer);
       if (socket.current === connection) {
-        setMessage("接続が切れました。");
+        setConnected(false);
+        setMessage("接続が切れました。再接続してください。");
         setErrorCode("DISCONNECTED");
       }
     });
     return () => {
+      window.clearTimeout(timer);
       socket.current = null;
       connection.close();
     };
-  }, [code, memberId, name, icon, mode, resume, onJoined]);
+  }, [code, memberId, name, icon, mode, resume, onJoined, attempt]);
 
   function send(type: string, fields: Operation = {}) {
     if (socket.current?.readyState !== WebSocket.OPEN) {
-      setMessage("サーバーに接続できません。");
+      setMessage("サーバーに接続できません。再接続してください。");
+      setErrorCode("DISCONNECTED");
       return;
     }
     setMessage("");
+    setErrorCode("");
     socket.current.send(JSON.stringify({ type, memberId, ...fields }));
   }
 
@@ -153,7 +192,7 @@ export function LocalRoom({
       ) {
         return;
       }
-      if (room?.phase === "open" && mode === "player" && !myAnswer && current) {
+      if (connected && room?.phase === "open" && mode === "player" && !myAnswer && current) {
         event.preventDefault();
         socket.current?.send(JSON.stringify({ type: "buzz", memberId, questionId: current.id }));
       }
@@ -162,7 +201,7 @@ export function LocalRoom({
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-  }, [room, mode, myAnswer, current, memberId]);
+  }, [room, mode, myAnswer, current, memberId, connected]);
 
   const field = "w-full rounded-md border border-input bg-background px-3 py-2";
   return (
@@ -175,9 +214,14 @@ export function LocalRoom({
         <Button
           variant="outline"
           onClick={() => {
-            void navigator.clipboard.writeText(
-              new URL("/?code=" + encodeURIComponent(code), window.location.href).href,
-            );
+            void navigator.clipboard
+              .writeText(new URL("/?code=" + encodeURIComponent(code), window.location.href).href)
+              .catch(() => {
+                setMessage(
+                  "招待 URL をコピーできませんでした。ブラウザーのアドレスを共有してください。",
+                );
+                setErrorCode("ERROR");
+              });
           }}
         >
           招待 URL をコピー
@@ -187,9 +231,42 @@ export function LocalRoom({
         </Button>
       </header>
       {message && (
-        <p role="alert" className="rounded-md bg-muted p-3">
-          {message}
-        </p>
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-lg border border-destructive bg-destructive/10 p-4 text-destructive"
+        >
+          <AlertCircle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="font-semibold">
+              {errorCode === "DISCONNECTED" ? "接続エラー" : "操作できませんでした"}
+            </p>
+            <p className="text-sm leading-6">{message}</p>
+            {errorCode === "DISCONNECTED" && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setMessage("");
+                  setErrorCode("");
+                  setConnected(false);
+                  setAttempt((value) => value + 1);
+                }}
+              >
+                再接続
+              </Button>
+            )}
+            {room && errorCode !== "DISCONNECTED" && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setMessage("");
+                  setErrorCode("");
+                }}
+              >
+                閉じる
+              </Button>
+            )}
+          </div>
+        </div>
       )}
       {!room ? (
         message ? (
@@ -206,7 +283,7 @@ export function LocalRoom({
           <p>接続中...</p>
         )
       ) : (
-        <>
+        <fieldset disabled={!connected} className="space-y-6 disabled:opacity-60">
           <section className="rounded-xl border p-5">
             <h2 className="mb-3 text-lg font-semibold">メンバー</h2>
             <ul className="flex flex-wrap gap-3">
@@ -420,7 +497,7 @@ export function LocalRoom({
               </ol>
             )}
           </section>
-        </>
+        </fieldset>
       )}
     </main>
   );
