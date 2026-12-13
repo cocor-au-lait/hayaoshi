@@ -9,7 +9,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "types": [
-      "void/env"
+      "void/env", "bun"
     ],
     "jsx": "react-jsx"
   },
