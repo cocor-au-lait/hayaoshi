@@ -2,6 +2,8 @@
 import { defineConfig } from "void/config";
 
 export default defineConfig({
+  // 本番用ホスト認証は GitHub のみに限定し、メール認証は有効にしない。
+  auth: { providers: ["github"] },
   cloudflare: {
     r2_buckets: [{ binding: "QUIZ_IMAGES", bucket_name: "hayaoshi-quiz-images" }],
   },

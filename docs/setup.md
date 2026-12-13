@@ -3,7 +3,7 @@
 ## 前提
 
 - mise で Bun 1.2.18 と Node.js 26.13.0 を管理する。Void CLI は Node.js を使用する。
-- 開発時は Cloudflare の認証情報なしで起動する。本番構成は [設計書](./design.md) を参照する。
+- 開発時は Cloudflare の認証情報なしで起動する。GitHub OAuth の実際のログインには GitHub OAuth アプリの設定が必要である。本番構成は [設計書](./design.md) を参照する。
 
 ## ローカル開発
 
@@ -52,3 +52,7 @@ Tailwind CSS の設定は pages/style.css、shadcn/ui の設定は components.js
 画面のスタイルは Tailwind CSS のユーティリティと shadcn/ui コンポーネントを使用する。色などの共通トークンは pages/style.css に集約し、現在の値は仮設定である。
 
 コミット時は Lefthook が Vite+ のフォーマット・lint・型検査を実行する。依存関係のインストール時にフックを設定し、必要に応じて mise exec -- bun x lefthook install で再設定する。検査はリポジトリ全体に対して行う。
+
+## GitHub 認証の準備
+
+GitHub 認証のテーブルとマイグレーションを用意している。ローカルでログインせず画面を確認する場合も、Void が認証設定を読み込むため、Git 管理外の .env に AUTH_GITHUB_CLIENT_ID=local-placeholder と AUTH_GITHUB_CLIENT_SECRET=local-placeholder を設定する。実際の GitHub ログインを確認する場合は OAuth アプリの値に置き換える。仮の値ではログインできない。本番では OAuth アプリのコールバック、秘密値、およびホストとして許可する GitHub の数値 ID をカンマ区切りにした ALLOWED_GITHUB_IDS を設定する。許可リストが未設定の場合、ホスト権限確認 API は拒否する。ホスト権限確認のルーム作成への接続と公開用ルームは実装途中である。
