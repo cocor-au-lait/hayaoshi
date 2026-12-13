@@ -179,13 +179,6 @@ export default function HomePage() {
               : "サーバーへの接続を確認して、再度お試しください。"}
           </p>
         </div>
-        <Button
-          onClick={() => {
-            window.location.assign("/");
-          }}
-        >
-          ホームへ戻る
-        </Button>
       </main>
     );
   }

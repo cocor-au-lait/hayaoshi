@@ -13,7 +13,6 @@ export interface Answer {
   memberId: string;
   text: string;
   correct: boolean | null;
-  public: boolean;
 }
 
 export interface Question {
@@ -30,6 +29,8 @@ export interface Room {
   started: boolean;
   members: Array<Member>;
   question: Question | null;
+  questions?: Array<Question>;
+  questionIndex?: number;
 }
 
 export function addMember(room: Room, member: Member): void {
@@ -65,10 +66,21 @@ function requireHost(room: Room, actorId: string): void {
 }
 
 function requireQuestion(room: Room, questionId: string, phase: Phase): Question {
+  // 復元後も問題一覧の現在位置を正とし、回答の更新先を一致させる。
+  if (room.questions && room.questionIndex !== undefined) {
+    room.question = room.questions[room.questionIndex] ?? null;
+  }
   if (room.phase !== phase || !room.question || room.question.id !== questionId) {
     throw new Error("Question is no longer active");
   }
   return room.question;
+}
+
+// 旧形式で保存されたルームの問題も、問題一覧の先頭として引き継ぐ。
+function roomQuestions(room: Room): Array<Question> {
+  room.questions ??= room.question ? [room.question] : [];
+  room.questionIndex ??= 0;
+  return room.questions;
 }
 
 export function prepareQuestion(
@@ -79,13 +91,38 @@ export function prepareQuestion(
   requireHost(room, actorId);
   if (
     room.phase !== "preparing" ||
+    room.started ||
     !question.id ||
     !question.content.trim() ||
     !question.solution.trim()
   ) {
     throw new Error("Invalid question");
   }
-  room.question = { ...question, answers: [] };
+  const questions = roomQuestions(room);
+  const index = questions.findIndex((item) => item.id === question.id);
+  if (index === -1) {
+    if (questions.length >= 20) {
+      throw new Error("Too many questions");
+    }
+    questions.push({ ...question, answers: [] });
+  } else {
+    questions[index] = { ...question, answers: [] };
+  }
+  room.question = questions[0] ?? null;
+}
+
+export function removeQuestion(room: Room, actorId: string, questionId: string): void {
+  requireHost(room, actorId);
+  if (room.phase !== "preparing" || room.started) {
+    throw new Error("Cannot edit questions");
+  }
+  const questions = roomQuestions(room);
+  const index = questions.findIndex((question) => question.id === questionId);
+  if (index === -1) {
+    throw new Error("Question not found");
+  }
+  questions.splice(index, 1);
+  room.question = questions[0] ?? null;
 }
 
 export function startQuestion(room: Room, actorId: string): void {
@@ -93,6 +130,12 @@ export function startQuestion(room: Room, actorId: string): void {
   if (room.phase !== "preparing" || !room.question) {
     throw new Error("Question is not ready");
   }
+  const questions = roomQuestions(room);
+  if (!questions.length) {
+    throw new Error("Question is not ready");
+  }
+  room.questionIndex = 0;
+  room.question = questions[0] ?? null;
   room.phase = "open";
   room.started = true;
 }
@@ -107,7 +150,7 @@ export function buzz(room: Room, memberId: string, questionId: string): number {
   if (existing !== -1) {
     return existing + 1;
   }
-  question.answers.push({ memberId, text: "", correct: null, public: false });
+  question.answers.push({ memberId, text: "", correct: null });
   return question.answers.length;
 }
 
@@ -137,23 +180,21 @@ export function reportAnswer(
   memberId: string,
   questionId: string,
   correct: boolean,
-  makePublic: boolean,
 ): void {
   const question = requireQuestion(room, questionId, "revealed");
   const answer = question.answers.find((item) => item.memberId === memberId);
   const member = room.members.find((item) => item.id === memberId && item.role === "player");
-  if (!answer || !member || typeof correct !== "boolean" || typeof makePublic !== "boolean") {
+  if (!answer || !member || typeof correct !== "boolean") {
     throw new Error("Invalid report");
   }
   // 同一申告の再送では加点を繰り返さず、申告内容の変更は拒否する。
   if (answer.correct !== null) {
-    if (answer.correct === correct && answer.public === makePublic) {
+    if (answer.correct === correct) {
       return;
     }
     throw new Error("Answer already reported");
   }
   answer.correct = correct;
-  answer.public = makePublic;
   if (correct) {
     member.score += 1;
   }
@@ -164,13 +205,16 @@ export function nextQuestion(room: Room, actorId: string): void {
   if (room.phase !== "revealed") {
     throw new Error("Answer has not been revealed");
   }
-  room.question = null;
-  room.phase = "preparing";
+  const questions = roomQuestions(room);
+  const index = (room.questionIndex ?? 0) + 1;
+  room.questionIndex = index;
+  room.question = questions[index] ?? null;
+  room.phase = room.question ? "open" : "finished";
 }
 
 export function finishRoom(room: Room, actorId: string): void {
   requireHost(room, actorId);
-  if (room.phase !== "revealed" && room.phase !== "preparing") {
+  if (room.phase !== "revealed" || (room.questionIndex ?? 0) + 1 < roomQuestions(room).length) {
     throw new Error("Cannot finish now");
   }
   room.question = null;
@@ -189,6 +233,20 @@ export function viewRoom(room: Room, memberId: string) {
   return {
     phase: room.phase,
     started: room.started,
+    totalQuestions: room.questions?.length ?? (room.question ? 1 : 0),
+    questionNumber:
+      room.phase === "preparing"
+        ? 0
+        : Math.min((room.questionIndex ?? 0) + 1, room.questions?.length ?? 1),
+    questions:
+      viewer.role === "host" && room.phase === "preparing"
+        ? roomQuestions(room).map(({ id, kind, content, solution }) => ({
+            id,
+            kind,
+            content,
+            solution,
+          }))
+        : [],
     members: room.members.map(({ id, name, icon, role, score }) => ({
       id,
       name,
@@ -206,7 +264,8 @@ export function viewRoom(room: Room, memberId: string) {
             answers: question.answers.map((answer, index) => ({
               memberId: answer.memberId,
               rank: index + 1,
-              text: answer.memberId === memberId || answer.public ? answer.text : undefined,
+              text:
+                answer.memberId === memberId || answer.correct !== null ? answer.text : undefined,
               correct: answer.correct,
             })),
           }

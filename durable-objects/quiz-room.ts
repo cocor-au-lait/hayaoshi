@@ -7,6 +7,7 @@ import {
   nextQuestion,
   prepareQuestion,
   reportAnswer,
+  removeQuestion,
   revealAnswer,
   startQuestion,
   viewRoom,
@@ -62,6 +63,9 @@ export const QuizRoom = defineDurableState({
     prepare(context, actorId: string, question: Omit<Question, "answers">) {
       prepareQuestion(activeRoom(context.state), actorId, question);
     },
+    remove(context, actorId: string, questionId: string) {
+      removeQuestion(activeRoom(context.state), actorId, questionId);
+    },
     start(context, actorId: string) {
       startQuestion(activeRoom(context.state), actorId);
     },
@@ -77,8 +81,8 @@ export const QuizRoom = defineDurableState({
     reveal(context, actorId: string, questionId: string) {
       revealAnswer(activeRoom(context.state), actorId, questionId);
     },
-    report(context, memberId: string, questionId: string, correct: boolean, makePublic: boolean) {
-      reportAnswer(activeRoom(context.state), memberId, questionId, correct, makePublic);
+    report(context, memberId: string, questionId: string, correct: boolean) {
+      reportAnswer(activeRoom(context.state), memberId, questionId, correct);
     },
     next(context, actorId: string) {
       nextQuestion(activeRoom(context.state), actorId);

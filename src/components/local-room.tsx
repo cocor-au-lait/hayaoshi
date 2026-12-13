@@ -7,6 +7,16 @@ import { Button } from "@/components/ui/button";
 const roomSchema = z.object({
   phase: z.enum(["preparing", "open", "closed", "revealed", "finished"]),
   started: z.boolean(),
+  totalQuestions: z.number(),
+  questionNumber: z.number(),
+  questions: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.enum(["text", "image"]),
+      content: z.string(),
+      solution: z.string(),
+    }),
+  ),
   members: z.array(
     z.object({
       id: z.string(),
@@ -69,10 +79,12 @@ export function LocalRoom({
   const [question, setQuestion] = useState("");
   const [solution, setSolution] = useState("");
   const [answer, setAnswer] = useState("");
-  const [showAnswer, setShowAnswer] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const restoredQuestion = useRef<string | null>(null);
   const joined = useRef(false);
+  const roomClosed = useRef(false);
+  const pendingQuestion = useRef<{ id: string; content: string; solution: string } | null>(null);
 
   useEffect(() => {
     const url = new URL(`/api/local-room/${encodeURIComponent(code)}`, window.location.href);
@@ -117,10 +129,33 @@ export function LocalRoom({
         setConnected(false);
         return;
       }
+      if (payload.type === "room-closed") {
+        roomClosed.current = true;
+        setConnected(false);
+        setRoom(null);
+        setMessage("ホストが部屋を閉じました。");
+        setErrorCode("ROOM_CLOSED");
+        return;
+      }
       if (payload.type === "state" && "room" in payload) {
         const parsed = roomSchema.safeParse(payload.room);
         if (parsed.success) {
           setRoom(parsed.data);
+          const pending = pendingQuestion.current;
+          if (
+            pending &&
+            parsed.data.questions.some(
+              (item) =>
+                item.id === pending.id &&
+                item.content === pending.content &&
+                item.solution === pending.solution,
+            )
+          ) {
+            pendingQuestion.current = null;
+            setEditingId(null);
+            setQuestion("");
+            setSolution("");
+          }
           setConnected(true);
           if (!joined.current) {
             setMessage("");
@@ -130,8 +165,10 @@ export function LocalRoom({
           const current = parsed.data.question;
           if (current && restoredQuestion.current !== current.id) {
             restoredQuestion.current = current.id;
-            setQuestion(current.content);
-            setSolution(current.solution ?? "");
+            if (mode !== "create" || parsed.data.phase !== "preparing") {
+              setQuestion(current.content);
+              setSolution(current.solution ?? "");
+            }
             setAnswer(current.answers.find((item) => item.memberId === memberId)?.text ?? "");
           }
           if (!current) {
@@ -153,7 +190,7 @@ export function LocalRoom({
     });
     connection.addEventListener("close", () => {
       window.clearTimeout(timer);
-      if (socket.current === connection) {
+      if (socket.current === connection && !roomClosed.current) {
         setConnected(false);
         setMessage("接続が切れました。再接続してください。");
         setErrorCode("DISCONNECTED");
@@ -226,8 +263,18 @@ export function LocalRoom({
         >
           招待 URL をコピー
         </Button>
-        <Button variant="outline" onClick={onLeave}>
-          退出
+        <Button
+          variant="outline"
+          disabled={host && !connected}
+          onClick={() => {
+            if (host) {
+              send("delete-room");
+            } else {
+              onLeave();
+            }
+          }}
+        >
+          {host ? "部屋を閉じる" : "退出"}
         </Button>
       </header>
       {message && (
@@ -271,12 +318,12 @@ export function LocalRoom({
       {!room ? (
         message ? (
           <div className="space-y-3">
-            <p>ルームに参加できませんでした。</p>
+            {errorCode !== "ROOM_CLOSED" && <p>ルームに参加できませんでした。</p>}
             {errorCode === "GAME_STARTED" && (
               <Button onClick={onSpectate}>観戦で参加する</Button>
             )}{" "}
-            <Button variant="outline" onClick={onBack}>
-              戻る
+            <Button variant="outline" onClick={errorCode === "ROOM_CLOSED" ? onLeave : onBack}>
+              {errorCode === "ROOM_CLOSED" ? "ホームへ" : "戻る"}
             </Button>
           </div>
         ) : (
@@ -310,8 +357,51 @@ export function LocalRoom({
                       : "答え"}
               </h2>
             )}
+            {room.phase !== "preparing" && room.phase !== "finished" && (
+              <p className="text-sm text-muted-foreground">
+                {room.questionNumber} / {room.totalQuestions} 問
+              </p>
+            )}
             {host && room.phase === "preparing" && (
               <div className="space-y-3">
+                <h3 className="font-semibold">準備済みの問題（{room.totalQuestions} 問）</h3>
+                <ol className="space-y-2">
+                  {room.questions.map((item, index) => (
+                    <li className="rounded-md border p-3" key={item.id}>
+                      <p className="whitespace-pre-wrap">
+                        {index + 1} 問目　{item.content}
+                      </p>
+                      <div className="mt-2 flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setEditingId(item.id);
+                            setQuestion(item.content);
+                            setSolution(item.solution);
+                          }}
+                        >
+                          編集
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            send("remove", { questionId: item.id });
+                            if (editingId === item.id) {
+                              setEditingId(null);
+                              setQuestion("");
+                              setSolution("");
+                            }
+                          }}
+                        >
+                          削除
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <h3 className="font-semibold">{editingId ? "問題を編集" : "問題を追加"}</h3>
                 <label className="block">
                   問題文
                   <textarea
@@ -333,29 +423,27 @@ export function LocalRoom({
                   />
                 </label>
                 <Button
+                  disabled={
+                    !question.trim() ||
+                    !solution.trim() ||
+                    (!editingId && room.totalQuestions >= 20)
+                  }
                   onClick={() => {
-                    send("prepare", { questionId: crypto.randomUUID(), text: question, solution });
+                    const id = editingId ?? crypto.randomUUID();
+                    pendingQuestion.current = { id, content: question, solution };
+                    send("prepare", { questionId: id, text: question, solution });
                   }}
                 >
-                  問題を保存
+                  {editingId ? "変更を保存" : "問題を追加"}
                 </Button>
                 <Button
                   className="ml-2"
-                  disabled={!current}
+                  disabled={room.totalQuestions === 0}
                   onClick={() => {
                     send("start");
                   }}
                 >
                   出題する
-                </Button>
-                <Button
-                  className="ml-2"
-                  variant="outline"
-                  onClick={() => {
-                    send("finish");
-                  }}
-                >
-                  終了する
                 </Button>
               </div>
             )}
@@ -418,20 +506,10 @@ export function LocalRoom({
             )}
             {room.phase === "revealed" && myAnswer && myAnswer.correct === null && current && (
               <div className="space-y-3">
-                <label className="flex gap-2">
-                  <input
-                    type="checkbox"
-                    checked={showAnswer}
-                    onChange={(e) => {
-                      setShowAnswer(e.target.checked);
-                    }}
-                  />
-                  記入した回答を公開する
-                </label>
                 <div className="flex gap-2">
                   <Button
                     onClick={() => {
-                      send("report", { questionId: current.id, correct: true, showAnswer });
+                      send("report", { questionId: current.id, correct: true });
                     }}
                   >
                     正解
@@ -439,7 +517,7 @@ export function LocalRoom({
                   <Button
                     variant="outline"
                     onClick={() => {
-                      send("report", { questionId: current.id, correct: false, showAnswer });
+                      send("report", { questionId: current.id, correct: false });
                     }}
                   >
                     不正解
@@ -457,15 +535,7 @@ export function LocalRoom({
                     send("next");
                   }}
                 >
-                  次の問題
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    send("finish");
-                  }}
-                >
-                  終了して結果を見る
+                  {room.questionNumber >= room.totalQuestions ? "結果を見る" : "次の問題"}
                 </Button>
               </div>
             )}

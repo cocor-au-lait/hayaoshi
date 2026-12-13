@@ -8,6 +8,7 @@ import {
   nextQuestion,
   prepareQuestion,
   reportAnswer,
+  removeQuestion,
   revealAnswer,
   startQuestion,
   viewRoom,
@@ -20,6 +21,7 @@ const ClientMessage = z.object({
     "create",
     "join",
     "prepare",
+    "remove",
     "start",
     "buzz",
     "answer",
@@ -28,6 +30,7 @@ const ClientMessage = z.object({
     "report",
     "next",
     "finish",
+    "delete-room",
   ]),
   memberId: z.string().min(1).max(80),
   name: z.string().max(30).optional(),
@@ -37,7 +40,6 @@ const ClientMessage = z.object({
   text: z.string().max(1000).optional(),
   solution: z.string().max(1000).optional(),
   correct: z.boolean().optional(),
-  showAnswer: z.boolean().optional(),
 });
 
 const errorMessages = {
@@ -54,6 +56,9 @@ const errorMessages = {
   "Player permission required": "早押しは参戦者だけが行えます。",
   "Question is no longer active": "問題の状態が変わりました。画面を確認してから操作してください。",
   "Invalid question": "問題文と正答を入力してください。",
+  "Too many questions": "問題は 20 問まで登録できます。",
+  "Cannot edit questions": "ゲーム開始後は問題を変更できません。",
+  "Question not found": "問題が見つかりません。画面を確認してください。",
   "Question is not ready": "問題を保存してから出題してください。",
   "Invalid answer": "早押し後に 1,000 文字以内で回答してください。",
   "Invalid report": "正誤を申告できませんでした。画面を確認してください。",
@@ -66,6 +71,7 @@ const errorMessages = {
 // 内部エラーをそのまま画面へ出さず、操作できる案内へ変換する。
 const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), room: z.unknown(), memberId: z.string() }),
+  z.object({ type: z.literal("room-closed") }),
   z.object({ type: z.literal("error"), message: z.string(), code: z.string().optional() }),
 ]);
 
@@ -162,6 +168,18 @@ export default defineRoom({
         ) {
           throw new Error("ルームに入室してください");
         }
+        if (event.type === "delete-room") {
+          if (room.hostId !== event.memberId) {
+            throw new Error("Host permission required");
+          }
+          // 閉鎖を先に保存し、通知後の入室や操作で部屋を再利用できないようにする。
+          await ctx.storage.delete("room");
+          await ctx.room.broadcast({ type: "room-closed" });
+          for (const connection of ctx.room.getConnections()) {
+            connection.close(1000, "Room closed");
+          }
+          return;
+        }
         const questionId = event.questionId ?? "";
         switch (event.type) {
           case "prepare":
@@ -171,6 +189,9 @@ export default defineRoom({
               content: event.text ?? "",
               solution: event.solution ?? "",
             });
+            break;
+          case "remove":
+            removeQuestion(room, event.memberId, questionId);
             break;
           case "start":
             startQuestion(room, event.memberId);
@@ -188,13 +209,7 @@ export default defineRoom({
             revealAnswer(room, event.memberId, questionId);
             break;
           case "report":
-            reportAnswer(
-              room,
-              event.memberId,
-              questionId,
-              event.correct ?? false,
-              event.showAnswer ?? false,
-            );
+            reportAnswer(room, event.memberId, questionId, event.correct ?? false);
             break;
           case "next":
             nextQuestion(room, event.memberId);

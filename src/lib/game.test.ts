@@ -4,6 +4,8 @@ import {
   buzz,
   closeQuestion,
   prepareQuestion,
+  nextQuestion,
+  writeAnswer,
   reportAnswer,
   revealAnswer,
   startQuestion,
@@ -34,8 +36,8 @@ describe("room progression", () => {
     closeQuestion(state, "h", "q");
     expect(() => buzz(state, "p", "q")).toThrow();
     revealAnswer(state, "h", "q");
-    reportAnswer(state, "p", "q", true, false);
-    reportAnswer(state, "p", "q", true, false);
+    reportAnswer(state, "p", "q", true);
+    reportAnswer(state, "p", "q", true);
     expect(state.members[1]?.score).toBe(1);
   });
 
@@ -48,5 +50,31 @@ describe("room progression", () => {
     expect(() => {
       addMember(state, { id: "p", name: "ねこ", icon: "cat", role: "player", score: 0 });
     }).toThrow();
+  });
+  test("複数の問題を順番に進め、未公開の問題を参加者へ送らない", () => {
+    let state = room();
+    addMember(state, { id: "p", name: "たぬき", icon: "raccoon", role: "player", score: 0 });
+    prepareQuestion(state, "h", { id: "q1", kind: "text", content: "first", solution: "one" });
+    prepareQuestion(state, "h", { id: "q2", kind: "text", content: "second", solution: "two" });
+    expect(viewRoom(state, "p").questions).toEqual([]);
+    expect(viewRoom(state, "p").question).toBeNull();
+    startQuestion(state, "h");
+    state = structuredClone(state);
+    state.question = structuredClone(state.question);
+    buzz(state, "p", "q1");
+    writeAnswer(state, "p", "q1", "reply");
+    closeQuestion(state, "h", "q1");
+    revealAnswer(state, "h", "q1");
+    reportAnswer(state, "p", "q1", true);
+    expect(viewRoom(state, "h").question?.answers[0]?.text).toBe("reply");
+    nextQuestion(state, "h");
+    expect(state.phase).toBe("open");
+    expect(viewRoom(state, "p").question?.content).toBe("second");
+    expect(viewRoom(state, "p").question?.solution).toBeUndefined();
+    closeQuestion(state, "h", "q2");
+    revealAnswer(state, "h", "q2");
+    nextQuestion(state, "h");
+    expect(state.phase).toBe("finished");
+    expect(state.members[1]?.score).toBe(1);
   });
 });
