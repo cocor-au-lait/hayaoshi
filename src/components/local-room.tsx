@@ -41,10 +41,12 @@ interface Props {
   name: string;
   icon: string;
   mode: "create" | "player" | "spectator";
+  resume: boolean;
+  onJoined: () => void;
   onLeave: () => void;
 }
 
-export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) {
+export function LocalRoom({ code, memberId, name, icon, mode, resume, onJoined, onLeave }: Props) {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [message, setMessage] = useState("");
   const [question, setQuestion] = useState("");
@@ -52,6 +54,7 @@ export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) 
   const [answer, setAnswer] = useState("");
   const [showAnswer, setShowAnswer] = useState(false);
   const socket = useRef<WebSocket | null>(null);
+  const restoredQuestion = useRef<string | null>(null);
 
   useEffect(() => {
     const url = new URL(`/api/local-room/${encodeURIComponent(code)}`, window.location.href);
@@ -61,11 +64,11 @@ export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) 
     connection.addEventListener("open", () => {
       connection.send(
         JSON.stringify({
-          type: mode === "create" ? "create" : "join",
+          type: mode === "create" && !resume ? "create" : "join",
           memberId,
           name,
           icon,
-          role: mode === "create" ? undefined : mode,
+          role: mode === "create" ? "player" : mode,
         }),
       );
     });
@@ -78,6 +81,17 @@ export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) 
         const parsed = roomSchema.safeParse(payload.room);
         if (parsed.success) {
           setRoom(parsed.data);
+          const current = parsed.data.question;
+          if (current && restoredQuestion.current !== current.id) {
+            restoredQuestion.current = current.id;
+            setQuestion(current.content);
+            setSolution(current.solution ?? "");
+            setAnswer(current.answers.find((item) => item.memberId === memberId)?.text ?? "");
+          }
+          if (!current) {
+            restoredQuestion.current = null;
+          }
+          onJoined();
         }
       }
       if (payload.type === "error" && "message" in payload) {
@@ -91,7 +105,7 @@ export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) 
       connection.close();
       socket.current = null;
     };
-  }, [code, memberId, name, icon, mode]);
+  }, [code, memberId, name, icon, mode, resume, onJoined]);
 
   function send(type: string, fields: Operation = {}) {
     if (socket.current?.readyState !== WebSocket.OPEN) {
@@ -199,7 +213,7 @@ export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) 
                 </label>
                 <label className="block">
                   正答
-                  <input
+                  <textarea
                     className={field}
                     value={solution}
                     onChange={(e) => {
@@ -238,7 +252,9 @@ export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) 
               <p className="whitespace-pre-wrap text-xl">{current.content}</p>
             )}
             {current?.solution && room.phase === "revealed" && (
-              <p className="rounded-md bg-muted p-3">正答　{current.solution}</p>
+              <p className="whitespace-pre-wrap rounded-md bg-muted p-3">
+                正答　{current.solution}
+              </p>
             )}
             {room.phase === "open" && mode === "player" && current && (
               <Button

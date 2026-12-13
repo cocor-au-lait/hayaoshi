@@ -1,8 +1,33 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { LocalRoom } from "@/components/local-room";
 import "./style.css";
 
+const profileSchema = z.object({
+  name: z.string().trim().min(1).max(30),
+  icon: z.string().min(1),
+  mode: z.enum(["player", "spectator"]),
+});
+const sessionSchema = profileSchema.extend({
+  code: z.string().min(1).max(80),
+  memberId: z.string().min(1),
+  mode: z.enum(["create", "player", "spectator"]),
+});
+type Session = z.infer<typeof sessionSchema>;
+
+function readStored<T>(key: string, schema: z.ZodType<T>) {
+  try {
+    const value = localStorage.getItem(key);
+    if (!value) {
+      return undefined;
+    }
+    const parsed = schema.safeParse(JSON.parse(value));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
 const roomNames = ["ぷりん", "だんご", "かすてら", "まかろん"];
 const animalNames = ["きつね", "らっこ", "ねこ", "うさぎ"];
 const roomIcons = ["🍮", "🍡", "🍰", "🍪"];
@@ -19,24 +44,58 @@ export default function HomePage() {
   const [hostName, setHostName] = useState(() => animalNames[animalIndex]);
   const [code, setCode] = useState("");
   const [mode, setMode] = useState<"player" | "spectator">("player");
-  const [session, setSession] = useState<{
-    code: string;
-    memberId: string;
-    mode: "create" | "player" | "spectator";
-  } | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [resume, setResume] = useState(false);
+  const [invited, setInvited] = useState(false);
+  const [ready, setReady] = useState(false);
 
-  // サーバー描画と初回表示を一致させ、ブラウザー側で候補を抽選する。
+  // 招待 URL ごとの参加情報を復元し、別の部屋の参加者 ID と混同しない。
   useEffect(() => {
-    shuffleRoom();
-    shuffleHost();
     const timer = window.setTimeout(() => {
-      setCode(new URLSearchParams(window.location.search).get("code") ?? "");
+      const inviteCode = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
+      shuffleRoom();
+      shuffleHost();
+      if (inviteCode) {
+        setCode(inviteCode);
+        setInvited(true);
+        const previous = readStored("hayaoshi.room." + inviteCode, sessionSchema);
+        const profile = readStored("hayaoshi.profile", profileSchema);
+        if (previous && previous.code === inviteCode) {
+          setResume(true);
+          setSession(previous);
+        } else if (profile) {
+          setResume(true);
+          setSession({ ...profile, code: inviteCode, memberId: crypto.randomUUID() });
+        }
+      }
+      setReady(true);
     }, 0);
     return () => {
       window.clearTimeout(timer);
     };
   }, []);
 
+  // 参加成功を受け取ってから保存し、入室失敗時に不正な参加状態を残さない。
+  const saveSession = useCallback(() => {
+    if (!session) {
+      return;
+    }
+    localStorage.setItem("hayaoshi.room." + session.code, JSON.stringify(session));
+    localStorage.setItem(
+      "hayaoshi.profile",
+      JSON.stringify({
+        name: session.name,
+        icon: session.icon,
+        mode: session.mode === "spectator" ? "spectator" : "player",
+      }),
+    );
+    window.history.replaceState(null, "", "/?code=" + encodeURIComponent(session.code));
+  }, [session]);
+
+  function enterRoom(next: Session, reconnect: boolean) {
+    setResume(reconnect);
+    setSession(next);
+  }
   function shuffleRoom() {
     const index = randomIndex(roomNames.length);
     setRoomIndex(index);
@@ -54,13 +113,87 @@ export default function HomePage() {
       <LocalRoom
         code={session.code}
         memberId={session.memberId}
-        name={hostName ?? "きつね"}
-        icon={animalIcons[animalIndex] ?? "🦊"}
+        name={session.name}
+        icon={session.icon}
         mode={session.mode}
+        resume={resume}
+        onJoined={saveSession}
         onLeave={() => {
           setSession(null);
+          setInvited(false);
+          window.history.replaceState(null, "", "/");
         }}
       />
+    );
+  }
+
+  if (!ready) {
+    return <main className="p-6">読み込み中...</main>;
+  }
+
+  if (invited) {
+    return (
+      <main className="mx-auto max-w-md space-y-5 p-6">
+        <h1 className="text-2xl font-bold">ルームに参加</h1>
+        <p>コード {code}</p>
+        <label className="block">
+          名前
+          <input
+            className="mt-2 w-full rounded-md border border-input p-3"
+            value={hostName}
+            maxLength={30}
+            onChange={(event) => {
+              setHostName(event.target.value);
+            }}
+          />
+        </label>
+        <label className="block">
+          アイコン
+          <select
+            className="mt-2 w-full rounded-md border border-input p-3"
+            value={animalIndex}
+            onChange={(event) => {
+              setAnimalIndex(Number(event.target.value));
+            }}
+          >
+            {animalIcons.map((icon, index) => (
+              <option key={icon} value={index}>
+                {icon} {animalNames[index]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          参加方法
+          <select
+            className="mt-2 w-full rounded-md border border-input p-3"
+            value={mode}
+            onChange={(event) => {
+              setMode(event.target.value === "spectator" ? "spectator" : "player");
+            }}
+          >
+            <option value="player">参戦</option>
+            <option value="spectator">観戦</option>
+          </select>
+        </label>
+        <Button
+          disabled={!hostName?.trim()}
+          onClick={() => {
+            enterRoom(
+              {
+                code,
+                memberId: crypto.randomUUID(),
+                mode,
+                name: hostName ?? "",
+                icon: animalIcons[animalIndex] ?? "🦊",
+              },
+              true,
+            );
+          }}
+        >
+          参加する
+        </Button>
+      </main>
     );
   }
 
@@ -119,7 +252,7 @@ export default function HomePage() {
               }}
             />
             <button
-              className="text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
+              className="cursor-pointer text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
               type="button"
               onClick={shuffleRoom}
               aria-label="へやの名前を再抽選"
@@ -142,7 +275,7 @@ export default function HomePage() {
               }}
             />
             <button
-              className="text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
+              className="cursor-pointer text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
               type="button"
               onClick={shuffleHost}
               aria-label="あなたの名前を再抽選"
@@ -154,11 +287,16 @@ export default function HomePage() {
             className="mt-6 h-12 w-full"
             disabled={!import.meta.env.DEV || !hostName?.trim() || !roomName?.trim()}
             onClick={() => {
-              setSession({
-                code: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
-                memberId: crypto.randomUUID(),
-                mode: "create",
-              });
+              enterRoom(
+                {
+                  code: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
+                  memberId: crypto.randomUUID(),
+                  mode: "create",
+                  name: hostName ?? "",
+                  icon: animalIcons[animalIndex] ?? "🦊",
+                },
+                false,
+              );
             }}
           >
             へやをつくる
@@ -207,7 +345,16 @@ export default function HomePage() {
             variant="outline"
             disabled={!import.meta.env.DEV || !code.trim() || !hostName?.trim()}
             onClick={() => {
-              setSession({ code: code.trim(), memberId: crypto.randomUUID(), mode });
+              enterRoom(
+                {
+                  code: code.trim(),
+                  memberId: crypto.randomUUID(),
+                  mode,
+                  name: hostName ?? "",
+                  icon: animalIcons[animalIndex] ?? "🦊",
+                },
+                true,
+              );
             }}
           >
             へやにはいる
