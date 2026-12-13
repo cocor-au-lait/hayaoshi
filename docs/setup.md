@@ -14,7 +14,7 @@ gh repo clone cocor-au-lait/hayaoshi
 cd hayaoshi
 mise install
 mise exec -- bun install --frozen-lockfile
-mise exec -- bun x void prepare
+mise exec -- bun x lefthook install
 mise exec -- bun run dev
 ```
 
@@ -50,3 +50,5 @@ mise exec -- bun x void init --toolchain vite-plus --framework react --starter s
 Tailwind CSS の設定は pages/style.css、shadcn/ui の設定は components.json に置く。コンポーネントは mise exec -- bun x shadcn@latest add button のように追加し、src/components/ui に生成したコードを管理する。
 
 画面のスタイルは Tailwind CSS のユーティリティと shadcn/ui コンポーネントを使用する。色などの共通トークンは pages/style.css に集約し、現在の値は仮設定である。
+
+コミット時は Lefthook が Vite+ のフォーマット・lint・型検査を実行する。依存関係のインストール時にフックを設定し、必要に応じて mise exec -- bun x lefthook install で再設定する。検査はリポジトリ全体に対して行う。

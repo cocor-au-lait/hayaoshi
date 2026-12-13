@@ -17,7 +17,7 @@
     "build": "vp build",
     "check": "vp check",
     "preview": "vp preview",
-    "postinstall": "void prepare"
+    "postinstall": "void prepare && lefthook install"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
@@ -39,6 +39,7 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@void/react": "1.14.0",
+    "lefthook": "^2.3.2",
     "oxc-transform-react": ">=0.152.0 <0.157.0",
     "oxlint-config-setup": "^0.4.0",
     "tailwindcss": "^4.3.5",
