@@ -48,33 +48,55 @@ export default function HomePage() {
   const [resume, setResume] = useState(false);
   const [invited, setInvited] = useState(false);
   const [ready, setReady] = useState(false);
+  const [inviteError, setInviteError] = useState<"missing" | "connection" | null>(null);
 
-  // 招待 URL ごとの参加情報を復元し、別の部屋の参加者 ID と混同しない。
+  // 名前入力や自動入室の前に、招待先のルームが存在するか確認する。
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const controller = new AbortController();
+    async function initialize() {
       const inviteCode = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
       shuffleRoom();
       shuffleHost();
       if (inviteCode) {
         setCode(inviteCode);
         setInvited(true);
-        const previous = readStored("hayaoshi.room." + inviteCode, sessionSchema);
-        const profile = readStored("hayaoshi.profile", profileSchema);
-        if (previous && previous.code === inviteCode) {
-          setResume(true);
-          setSession(previous);
-        } else if (profile) {
-          setResume(true);
-          setSession({ ...profile, code: inviteCode, memberId: crypto.randomUUID() });
+        try {
+          const response = await fetch("/api/local-room/" + encodeURIComponent(inviteCode), {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          if (response.status === 404) {
+            setInviteError("missing");
+          } else if (!response.ok) {
+            setInviteError("connection");
+          } else {
+            const previous = readStored("hayaoshi.room." + inviteCode, sessionSchema);
+            const profile = readStored("hayaoshi.profile", profileSchema);
+            if (previous && previous.code === inviteCode) {
+              setResume(true);
+              setSession(previous);
+            } else if (profile) {
+              setResume(true);
+              setSession({ ...profile, code: inviteCode, memberId: crypto.randomUUID() });
+            }
+          }
+        } catch {
+          if (controller.signal.aborted) {
+            return;
+          }
+          setInviteError("connection");
         }
       }
       setReady(true);
+    }
+    const timer = window.setTimeout(() => {
+      void initialize();
     }, 0);
     return () => {
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, []);
-
   // 参加成功を受け取ってから保存し、入室失敗時に不正な参加状態を残さない。
   const saveSession = useCallback(() => {
     if (!session) {
@@ -139,6 +161,33 @@ export default function HomePage() {
 
   if (!ready) {
     return <main className="p-6">読み込み中...</main>;
+  }
+
+  if (inviteError) {
+    return (
+      <main className="mx-auto max-w-md space-y-4 p-6">
+        <div
+          role="alert"
+          className="space-y-2 rounded-lg border border-destructive bg-destructive/10 p-4 text-destructive"
+        >
+          <h1 className="text-lg font-semibold">
+            {inviteError === "missing" ? "ルームが見つかりません" : "ルームを確認できません"}
+          </h1>
+          <p>
+            {inviteError === "missing"
+              ? "招待 URL またはルームコードを確認してください。"
+              : "サーバーへの接続を確認して、再度お試しください。"}
+          </p>
+        </div>
+        <Button
+          onClick={() => {
+            window.location.assign("/");
+          }}
+        >
+          ホームへ戻る
+        </Button>
+      </main>
+    );
   }
 
   if (invited) {

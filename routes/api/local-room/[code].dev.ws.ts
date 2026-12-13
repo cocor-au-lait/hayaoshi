@@ -85,6 +85,21 @@ export default defineRoom({
     }
     return undefined;
   },
+  // 招待 URL を開いた時点で存在確認し、名前入力前に不在を案内する。
+  async onRequest(ctx) {
+    const url = new URL(ctx.request.url);
+    if (
+      ctx.request.method !== "GET" ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    ) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    const room = await ctx.storage.get<Room>("room");
+    return Response.json(
+      { exists: Boolean(room) },
+      { status: room ? 200 : 404, headers: { "Cache-Control": "no-store" } },
+    );
+  },
   async onMessage(ctx, event) {
     try {
       let room = await ctx.storage.get<Room>("room");
@@ -109,7 +124,15 @@ export default defineRoom({
         };
         ctx.connection.setState({ memberId: host.id });
       } else if (event.type === "join") {
-        if (!room || !event.name || !event.icon || !event.role) {
+        if (!room) {
+          await ctx.connection.send({
+            type: "error",
+            code: "ROOM_NOT_FOUND",
+            message: "ルームが見つかりません。招待 URL またはコードを確認してください。",
+          });
+          return;
+        }
+        if (!event.name || !event.icon || !event.role) {
           throw new Error("ルームに入室できません");
         }
         const existing = room.members.find((member) => member.id === event.memberId);
