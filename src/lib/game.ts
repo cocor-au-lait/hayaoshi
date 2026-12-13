@@ -52,12 +52,10 @@ export function addMember(room: Room, member: Member): void {
   if (
     room.members.some(
       (existing) =>
-        existing.id === member.id ||
-        existing.name.normalize("NFKC").trim() === normalizedName ||
-        existing.icon === member.icon,
+        existing.id === member.id || existing.name.normalize("NFKC").trim() === normalizedName,
     )
   ) {
-    throw new Error("Member name or icon is already in use");
+    throw new Error("Member name is already in use");
   }
   room.members.push({ ...member, name: normalizedName });
 }

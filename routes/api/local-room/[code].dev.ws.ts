@@ -45,8 +45,8 @@ const ClientMessage = z.object({
   token: z.string().min(32).max(128).optional(),
   name: z.string().max(30).optional(),
   roomName: z.string().max(30).optional(),
-  roomIcon: z.string().max(20).optional(),
-  icon: z.string().max(20).optional(),
+  roomIcon: z.string().max(128).optional(),
+  icon: z.string().max(128).optional(),
   role: z.enum(["player", "spectator"]).optional(),
   questionId: z.string().max(80).optional(),
   text: z.string().max(1000).optional(),
@@ -65,8 +65,7 @@ const errorMessages = {
   ルームに入室してください: "接続を確認できませんでした。再接続してください。",
   "Invalid session": "参加情報を確認できませんでした。名前を設定し直してください。",
   "Invalid member": "名前またはアイコンを確認してください。ルームが満員の場合は入室できません。",
-  "Member name or icon is already in use":
-    "名前またはアイコンが使われています。別のものを選んでください。",
+  "Member name is already in use": "名前が使われています。別の名前を入力してください。",
   "The game has already started": "ゲーム開始後は観戦で参加できます。",
   "Host permission required": "この操作はホストだけが行えます。",
   "Player permission required": "早押しは参戦者だけが行えます。",
@@ -171,20 +170,26 @@ export default defineRoom({
         }
       }
       if (event.type === "create") {
-        if (room || !event.name || !event.icon) {
+        if (
+          room ||
+          !event.name?.normalize("NFKC").trim() ||
+          !event.icon ||
+          !event.roomName?.trim() ||
+          !event.roomIcon
+        ) {
           throw new Error("このルームは作成できません");
         }
         const host: Member = {
           id: event.memberId,
-          name: event.name,
+          name: event.name.normalize("NFKC").trim(),
           icon: event.icon,
           role: "host",
           score: 0,
         };
         room = {
           hostId: host.id,
-          name: event.roomName?.trim() || "クイズのへや",
-          icon: event.roomIcon || "🍮",
+          name: event.roomName.trim(),
+          icon: event.roomIcon,
           phase: "preparing",
           started: false,
           members: [host],

@@ -12,9 +12,9 @@ const requestSchema = z.object({
   memberId: z.uuid(),
   token: z.string().min(32).max(128),
   name: z.string().trim().min(1).max(30),
-  icon: z.string().min(1).max(20),
+  icon: z.string().min(1).max(128),
   roomName: z.string().trim().min(1).max(30),
-  roomIcon: z.string().min(1).max(20),
+  roomIcon: z.string().min(1).max(128),
 });
 
 export const POST = defineHandler(async (context) => {
@@ -36,7 +36,11 @@ export const POST = defineHandler(async (context) => {
   if (!parsed.success) {
     return context.json({ error: "入力内容を確認すること。" }, 400);
   }
-  const { memberId, token, name, icon, roomName, roomIcon } = parsed.data;
+  const { memberId, token, icon, roomName, roomIcon } = parsed.data;
+  const name = parsed.data.name.normalize("NFKC").trim();
+  if (!name || name.length > 30) {
+    return context.json({ error: "名前を確認すること。" }, 400);
+  }
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   const code = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"))
     .join("")

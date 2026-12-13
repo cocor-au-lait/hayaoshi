@@ -57,6 +57,14 @@ describe("room progression", () => {
     expect(state.members[1]?.score).toBe(1);
   });
 
+  test("同じ絵文字を複数のメンバーが使えるが名前は重複できない", () => {
+    const state = room();
+    addMember(state, { id: "p", name: "ねこ", icon: "fox", role: "player", score: 0 });
+    expect(state.members).toHaveLength(2);
+    expect(() => {
+      addMember(state, { id: "q", name: " ねこ ", icon: "cat", role: "player", score: 0 });
+    }).toThrow("Member name is already in use");
+  });
   test("rejects duplicate names and late players", () => {
     const state = room();
     expect(() => {
