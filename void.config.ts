@@ -5,6 +5,10 @@ export default defineConfig({
   // 本番用ホスト認証は GitHub のみに限定し、メール認証は有効にしない。
   auth: { providers: ["github"] },
   cloudflare: {
+    // 現在の workers.dev 公開設定を明示し、再デプロイ時に保持する。
+    workers_dev: true,
+    preview_urls: true,
+    routes: [],
     r2_buckets: [{ binding: "QUIZ_IMAGES", bucket_name: "hayaoshi-quiz-images" }],
   },
   routing: {

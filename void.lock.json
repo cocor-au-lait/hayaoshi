@@ -1,6 +1,9 @@
 {
   "version": 1,
   "source": {
+    "workers_dev": true,
+    "preview_urls": true,
+    "routes": [],
     "r2_buckets": [
       {
         "binding": "QUIZ_IMAGES",
@@ -9,11 +12,25 @@
     ]
   },
   "resolved": {
+    "r2_buckets": [
+      {
+        "binding": "QUIZ_IMAGES",
+        "bucket_name": "hayaoshi-quiz-images"
+      }
+    ],
     "durable_objects": {
       "bindings": [
         {
           "name": "QUIZ_ROOM",
           "class_name": "QuizRoomDurableObject"
+        },
+        {
+          "name": "REQUEST_LIMITER",
+          "class_name": "RequestLimiterDurableObject"
+        },
+        {
+          "name": "ApiRoomCodeWs",
+          "class_name": "ApiRoomCodeWs"
         }
       ]
     },
@@ -21,14 +38,30 @@
       {
         "tag": "void-durable-quiz-room-v1",
         "new_sqlite_classes": ["QuizRoomDurableObject"]
+      },
+      {
+        "tag": "void-durable-request-limiter-v1",
+        "new_sqlite_classes": ["RequestLimiterDurableObject"]
+      },
+      {
+        "tag": "void-ws-v1",
+        "new_sqlite_classes": ["ApiRoomCodeWs"]
       }
     ],
-    "r2_buckets": [
+    "account_id": "a11d864584201b10430db79f0a8f8d65",
+    "compatibility_date": "2026-03-24",
+    "d1_databases": [
       {
-        "binding": "QUIZ_IMAGES",
-        "bucket_name": "hayaoshi-quiz-images"
+        "binding": "DB",
+        "database_name": "hayaoshi-db",
+        "database_id": "b6e84b3f-b92f-43c9-bead-b992fdabfb33",
+        "migrations_dir": "./db/migrations"
       }
-    ]
+    ],
+    "name": "hayaoshi",
+    "workers_dev": true,
+    "preview_urls": true,
+    "routes": []
   },
-  "text": "{\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"QUIZ_ROOM\",\n        \"class_name\": \"QuizRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-quiz-room-v1\",\n      \"new_sqlite_classes\": [\n        \"QuizRoomDurableObject\"\n      ]\n    }\n  ],\n  \"r2_buckets\": [\n    {\n      \"binding\": \"QUIZ_IMAGES\",\n      \"bucket_name\": \"hayaoshi-quiz-images\"\n    }\n  ]\n}\n"
+  "text": "{\n  \"r2_buckets\": [\n    {\n      \"binding\": \"QUIZ_IMAGES\",\n      \"bucket_name\": \"hayaoshi-quiz-images\"\n    }\n  ],\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"QUIZ_ROOM\",\n        \"class_name\": \"QuizRoomDurableObject\"\n      },\n      {\n        \"name\": \"REQUEST_LIMITER\",\n        \"class_name\": \"RequestLimiterDurableObject\"\n      },\n      {\n        \"name\": \"ApiRoomCodeWs\",\n        \"class_name\": \"ApiRoomCodeWs\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-quiz-room-v1\",\n      \"new_sqlite_classes\": [\n        \"QuizRoomDurableObject\"\n      ]\n    },\n    {\n      \"tag\": \"void-durable-request-limiter-v1\",\n      \"new_sqlite_classes\": [\n        \"RequestLimiterDurableObject\"\n      ]\n    },\n    {\n      \"tag\": \"void-ws-v1\",\n      \"new_sqlite_classes\": [\n        \"ApiRoomCodeWs\"\n      ]\n    }\n  ],\n  \"account_id\": \"a11d864584201b10430db79f0a8f8d65\",\n  \"compatibility_date\": \"2026-03-24\",\n  \"d1_databases\": [\n    {\n      \"binding\": \"DB\",\n      \"database_name\": \"hayaoshi-db\",\n      \"database_id\": \"b6e84b3f-b92f-43c9-bead-b992fdabfb33\",\n      \"migrations_dir\": \"./db/migrations\"\n    }\n  ],\n  \"name\": \"hayaoshi\",\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"routes\": []\n}\n"
 }

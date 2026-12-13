@@ -1,9 +1,9 @@
-import { and, db, eq, lte } from "void/db";
+import { and, db, eq } from "void/db";
 import { hostRooms } from "../../db/schema";
 
 const ROOM_LIFETIME_MS = 6 * 60 * 60 * 1000;
 
-// 有効期限切れの予約だけを上書きし、同じホストの同時作成を DB で防ぐ。
+// 古い予約の削除が完了するまで、新たな予約を作成しない。
 export async function reserveHostRoom(hostId: string, code: string, now = Date.now()) {
   if (!hostId || !/^[A-Z0-9]{6,16}$/.test(code) || !Number.isSafeInteger(now)) {
     throw new Error("Invalid room reservation");
@@ -11,11 +11,7 @@ export async function reserveHostRoom(hostId: string, code: string, now = Date.n
   const rows = await db
     .insert(hostRooms)
     .values({ hostId, code, expiresAt: now + ROOM_LIFETIME_MS })
-    .onConflictDoUpdate({
-      target: hostRooms.hostId,
-      set: { code, expiresAt: now + ROOM_LIFETIME_MS },
-      setWhere: lte(hostRooms.expiresAt, now),
-    })
+    .onConflictDoNothing()
     .returning({ code: hostRooms.code, expiresAt: hostRooms.expiresAt });
   return rows[0] ?? null;
 }
