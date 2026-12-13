@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { LocalRoom } from "@/components/local-room";
 import "./style.css";
 
 const roomNames = ["ぷりん", "だんご", "かすてら", "まかろん"];
@@ -17,10 +18,22 @@ export default function HomePage() {
   const [roomName, setRoomName] = useState(() => roomNames[roomIndex]);
   const [hostName, setHostName] = useState(() => animalNames[animalIndex]);
   const [code, setCode] = useState("");
+  const [mode, setMode] = useState<"player" | "spectator">("player");
+  const [session, setSession] = useState<{
+    code: string;
+    memberId: string;
+    mode: "create" | "player" | "spectator";
+  } | null>(null);
 
   useEffect(() => {
     shuffleRoom();
     shuffleHost();
+    const timer = window.setTimeout(() => {
+      setCode(new URLSearchParams(window.location.search).get("code") ?? "");
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, []);
 
   function shuffleRoom() {
@@ -33,6 +46,21 @@ export default function HomePage() {
     const index = randomIndex(animalNames.length);
     setAnimalIndex(index);
     setHostName(animalNames[index]);
+  }
+
+  if (session) {
+    return (
+      <LocalRoom
+        code={session.code}
+        memberId={session.memberId}
+        name={hostName ?? "きつね"}
+        icon={animalIcons[animalIndex] ?? "🦊"}
+        mode={session.mode}
+        onLeave={() => {
+          setSession(null);
+        }}
+      />
+    );
   }
 
   return (
@@ -121,11 +149,21 @@ export default function HomePage() {
               ↻
             </button>
           </div>
-          <Button className="mt-6 h-12 w-full" disabled>
+          <Button
+            className="mt-6 h-12 w-full"
+            disabled={!import.meta.env.DEV || !hostName?.trim() || !roomName?.trim()}
+            onClick={() => {
+              setSession({
+                code: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
+                memberId: crypto.randomUUID(),
+                mode: "create",
+              });
+            }}
+          >
             へやをつくる
           </Button>
           <small className="mt-2 block text-center text-muted-foreground">
-            ルーム作成機能を準備中です
+            ローカル開発環境で利用できます
           </small>
         </article>
         <article className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
@@ -149,11 +187,32 @@ export default function HomePage() {
               }}
             />
           </div>
-          <Button className="mt-6 h-12 w-full" variant="outline" disabled>
+          <label className="mt-4 block text-sm font-medium" htmlFor="join-mode">
+            参加方法
+          </label>
+          <select
+            id="join-mode"
+            className="mt-2 w-full rounded-md border border-input bg-background p-3"
+            value={mode}
+            onChange={(event) => {
+              setMode(event.target.value === "spectator" ? "spectator" : "player");
+            }}
+          >
+            <option value="player">参戦</option>
+            <option value="spectator">観戦</option>
+          </select>
+          <Button
+            className="mt-6 h-12 w-full"
+            variant="outline"
+            disabled={!import.meta.env.DEV || !code.trim() || !hostName?.trim()}
+            onClick={() => {
+              setSession({ code: code.trim(), memberId: crypto.randomUUID(), mode });
+            }}
+          >
             へやにはいる
           </Button>
           <small className="mt-2 block text-center text-muted-foreground">
-            入室機能を準備中です
+            上の「あなたの名前」で入室します
           </small>
           <div className="mt-8 flex gap-3 rounded-lg bg-muted p-4 text-sm leading-6 text-muted-foreground">
             👀 <span>参加するか、観戦するかは入室時に選べます。</span>
