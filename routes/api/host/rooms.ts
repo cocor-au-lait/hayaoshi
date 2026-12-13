@@ -45,9 +45,9 @@ export const POST = defineHandler(async (context) => {
   if (!reservation) {
     return context.json({ error: "すでに作成したルームがある。" }, 409);
   }
+  const room = getRoom("/api/room/[code]", { params: { code } });
   try {
     // 認証済みの作成者だけが内部アクションを呼び、ホストの秘密情報を記録する。
-    const room = getRoom("/api/room/[code]", { params: { code } });
     await room.actions.initialize(
       { id: memberId, name, icon, role: "host", score: 0 },
       user.id,
@@ -57,7 +57,14 @@ export const POST = defineHandler(async (context) => {
       reservation.expiresAt,
     );
   } catch (error) {
-    await releaseHostRoom(user.id, code);
+    // 初期化の結果が不明な場合も、古いルームが残ったまま枠を解放しない。
+    try {
+      if (await room.actions.closeByOwner(user.id)) {
+        await releaseHostRoom(user.id, code);
+      }
+    } catch {
+      // 削除の結果を確認できないときは予約を保持し、定期処理に任せる。
+    }
     throw error;
   }
   return context.json({ code }, 201);
