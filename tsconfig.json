@@ -1,6 +1,7 @@
 {
   "extends": "./.void/tsconfig.json",
   "compilerOptions": {
+    "paths": { "@/*": ["./src/*"], "@schema": ["./db/schema.ts"], "@schema/*": ["./db/schema/*"], "void/db": ["./.void/db.d.ts"], "void/routes": ["./.void/routes.d.ts"] },
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",

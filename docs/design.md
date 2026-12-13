@@ -2,7 +2,7 @@
 
 ## スコープと構成
 
-Void ネイティブ Pages、React、TypeScript、Vite+ を用いる。Cloudflare Workers Free を入口とし、D1 を GitHub OAuth とルーム台帳、SQLite Durable Object をルーム内の進行、非公開 R2 Standard を画像本体に使う。状態管理と WebSocket の書き込みはルームごとの Durable Object に集約する。WebSocket は休止対応を検証し、Void の抽象化で必要なストレージ・アラーム・休止 API を扱えない場合は Cloudflare の API を Void アプリから直接利用する。
+Void ネイティブ Pages、React、TypeScript、Vite+、Tailwind CSS、shadcn/ui を用いる。Cloudflare Workers Free を入口とし、D1 を GitHub OAuth とルーム台帳、SQLite Durable Object をルーム内の進行、非公開 R2 Standard を画像本体に使う。状態管理と WebSocket の書き込みはルームごとの Durable Object に集約する。WebSocket は休止対応を検証し、Void の抽象化で必要なストレージ・アラーム・休止 API を扱えない場合は Cloudflare の API を Void アプリから直接利用する。
 
 ## 入室と名前
 

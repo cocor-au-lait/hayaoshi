@@ -1,4 +1,5 @@
 import { Form, useForm } from "@void/react";
+import { Button } from "@/components/ui/button";
 import type { Props } from "./index.server";
 import "./style.css";
 
@@ -45,7 +46,7 @@ export default function HomePage({ messages }: Props) {
             <label htmlFor="message-text">Message</label>
             <div className="message-fields">
               <input id="message-text" name="text" value={form.data.text} onChange={(event) => form.setData("text", event.target.value)} required maxLength={1000} />
-              <button type="submit" disabled={form.pending}>Add message</button>
+              <Button type="submit" disabled={form.pending}>Add message</Button>
             </div>
           </Form>
         </div>

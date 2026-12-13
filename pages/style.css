@@ -1,3 +1,20 @@
+@import "tailwindcss/theme.css" theme(static);
+@import "tailwindcss/utilities.css";
+@import "tw-animate-css";
+@theme inline {
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --color-background: #ffffff;
+  --color-destructive: #b42318;
+  --color-secondary: #eeeeef;
+  --color-secondary-foreground: #16171d;
+  --color-accent: #eeeeef;
+  --color-accent-foreground: #16171d;
+  --color-input: #e5e4e7;
+  --radius-md: var(--radius);
+}
+:root { --primary: #6c3bff; --primary-foreground: #fff; --ring: #6c3bff; --radius: 0.5rem; }
 :root {
   --text: rgb(22 23 29 / 70%);
   --text-h: #16171d;
