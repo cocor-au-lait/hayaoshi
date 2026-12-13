@@ -111,7 +111,10 @@ export function LocalRoom({
   } | null>(null);
 
   useEffect(() => {
-    const url = new URL(`/api/local-room/${encodeURIComponent(code)}`, window.location.href);
+    const url = new URL(
+      `${import.meta.env.DEV ? "/api/local-room/" : "/api/room/"}${encodeURIComponent(code)}`,
+      window.location.href,
+    );
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const connection = new WebSocket(url);
     socket.current = connection;

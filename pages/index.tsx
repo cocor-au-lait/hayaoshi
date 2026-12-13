@@ -53,23 +53,32 @@ export default function HomePage() {
   const [resume, setResume] = useState(false);
   const [invited, setInvited] = useState(false);
   const [ready, setReady] = useState(false);
+  const [hostAllowed, setHostAllowed] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [existingRoom, setExistingRoom] = useState(false);
   const [inviteError, setInviteError] = useState<"missing" | "connection" | null>(null);
 
   // 名前入力や自動入室の前に、招待先のルームが存在するか確認する。
   useEffect(() => {
     const controller = new AbortController();
     async function initialize() {
-      const inviteCode = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
+      const rawInviteCode = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
+      const inviteCode = import.meta.env.DEV ? rawInviteCode : rawInviteCode.toUpperCase();
       shuffleRoom();
       shuffleHost();
       if (inviteCode) {
         setCode(inviteCode);
         setInvited(true);
         try {
-          const response = await fetch("/api/local-room/" + encodeURIComponent(inviteCode), {
-            cache: "no-store",
-            signal: controller.signal,
-          });
+          const response = await fetch(
+            (import.meta.env.DEV ? "/api/local-room/" : "/api/room/") +
+              encodeURIComponent(inviteCode),
+            {
+              cache: "no-store",
+              signal: controller.signal,
+            },
+          );
           if (response.status === 404) {
             setInviteError("missing");
           } else if (!response.ok) {
@@ -137,6 +146,67 @@ export default function HomePage() {
     setResume(reconnect);
     setSession({ ...next, token: next.token ?? crypto.randomUUID() });
   }
+  async function createRoom() {
+    const next = {
+      roomName: roomName ?? "",
+      roomIcon: roomIcons[roomIndex] ?? "🍮",
+      memberId: crypto.randomUUID(),
+      token: crypto.randomUUID(),
+      name: hostName,
+      icon: animalIcons[animalIndex] ?? "🦊",
+    };
+    if (import.meta.env.DEV) {
+      enterRoom(
+        { ...next, code: crypto.randomUUID().replaceAll("-", "").slice(0, 12), mode: "create" },
+        false,
+      );
+      return;
+    }
+    setCreating(true);
+    setCreateError("");
+    setExistingRoom(false);
+    try {
+      const response = await fetch("/api/host/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      const body: unknown = await response.json();
+      if (!response.ok) {
+        setExistingRoom(response.status === 409);
+        const failure = z.object({ error: z.string() }).safeParse(body);
+        throw new Error(failure.success ? failure.data.error : "ルームを作成できなかった。");
+      }
+      const result = z.object({ code: z.string().min(1).max(80) }).parse(body);
+      // 作成 API がホストを登録するため、同じ認証情報で参加する。
+      const session = { ...next, code: result.code, mode: "create" as const };
+      // 入室の通信前に保存し、リロード時もホストとして再接続できるようにする。
+      localStorage.setItem("hayaoshi.room." + result.code, JSON.stringify(session));
+      window.history.replaceState(null, "", "/?code=" + encodeURIComponent(result.code));
+      enterRoom(session, true);
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : "ルームを作成できなかった。");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function closeExistingRoom() {
+    setCreating(true);
+    setCreateError("");
+    try {
+      const response = await fetch("/api/host/rooms", { method: "DELETE" });
+      if (!response.ok) {
+        throw new Error("ルームを閉じられなかった。");
+      }
+      setExistingRoom(false);
+    } catch (error) {
+      setCreateError(error instanceof Error ? error.message : "ルームを閉じられなかった。");
+    } finally {
+      setCreating(false);
+    }
+  }
+
   function shuffleRoom() {
     const index = randomIndex(roomNames.length);
     setRoomIndex(index);
@@ -274,7 +344,7 @@ export default function HomePage() {
           🎈 <span>はやおしのへや</span>
         </a>
         <span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-          開発中
+          {import.meta.env.DEV ? "開発中" : "早押しクイズ"}
         </span>
       </header>
       <section className="relative py-12 sm:py-18">
@@ -307,7 +377,7 @@ export default function HomePage() {
           <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">
             ホストになって、クイズをはじめよう。
           </p>
-          {!import.meta.env.DEV && <HostAuth />}
+          {!import.meta.env.DEV && <HostAuth onAllowedChange={setHostAllowed} />}
           <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-name">
             へやの名前
           </label>
@@ -356,27 +426,36 @@ export default function HomePage() {
           </div>
           <Button
             className="mt-6 h-12 w-full"
-            disabled={!import.meta.env.DEV || !hostName.trim() || !roomName?.trim()}
-            onClick={() => {
-              enterRoom(
-                {
-                  code: crypto.randomUUID().replaceAll("-", "").slice(0, 12),
-                  roomName: roomName ?? "",
-                  roomIcon: roomIcons[roomIndex] ?? "🍮",
-                  memberId: crypto.randomUUID(),
-                  mode: "create",
-                  name: hostName,
-                  icon: animalIcons[animalIndex] ?? "🦊",
-                },
-                false,
-              );
-            }}
+            disabled={
+              (!import.meta.env.DEV && !hostAllowed) ||
+              creating ||
+              !hostName.trim() ||
+              !roomName?.trim()
+            }
+            onClick={() => void createRoom()}
           >
             へやをつくる
           </Button>
-          <small className="mt-2 block text-center text-muted-foreground">
-            ローカル開発環境で利用できます
-          </small>
+          {createError && (
+            <p role="alert" className="mt-2 text-sm text-destructive">
+              {createError}
+            </p>
+          )}
+          {existingRoom && (
+            <Button
+              className="mt-2 w-full"
+              variant="outline"
+              disabled={creating}
+              onClick={() => void closeExistingRoom()}
+            >
+              作成済みのルームを閉じる
+            </Button>
+          )}
+          {import.meta.env.DEV && (
+            <small className="mt-2 block text-center text-muted-foreground">
+              ローカル開発環境で利用できます
+            </small>
+          )}
         </article>
         <article className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
           <div className="grid size-13 place-items-center rounded-xl bg-secondary text-2xl">🔑</div>
@@ -416,11 +495,11 @@ export default function HomePage() {
           <Button
             className="mt-6 h-12 w-full"
             variant="outline"
-            disabled={!import.meta.env.DEV || !code.trim() || !hostName.trim()}
+            disabled={!code.trim() || !hostName.trim()}
             onClick={() => {
               enterRoom(
                 {
-                  code: code.trim(),
+                  code: import.meta.env.DEV ? code.trim() : code.trim().toUpperCase(),
                   memberId: crypto.randomUUID(),
                   mode,
                   name: hostName,

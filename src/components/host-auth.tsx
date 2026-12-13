@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 type Status = "loading" | "signed-out" | "allowed" | "denied" | "error";
 
-export function HostAuth() {
+export function HostAuth({ onAllowedChange }: { onAllowedChange: (allowed: boolean) => void }) {
   const [status, setStatus] = useState<Status>("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -49,6 +49,10 @@ export function HostAuth() {
     };
   }, [attempt]);
 
+  useEffect(() => {
+    onAllowedChange(status === "allowed");
+  }, [status, onAllowedChange]);
+
   async function signIn() {
     setBusy(true);
     setError("");
@@ -86,7 +90,7 @@ export function HostAuth() {
     <div className="space-y-3 rounded-lg bg-muted p-4 text-sm" aria-live="polite">
       {status === "loading" && <p>ホストの認証状態を確認しています...</p>}
       {status === "signed-out" && <p>ホストとして利用するには GitHub でログインしてください。</p>}
-      {status === "allowed" && <p>ホストとして認証されました。ルーム作成機能は準備中です。</p>}
+      {status === "allowed" && <p>ホストとして認証されました。</p>}
       {status === "denied" && <p>このアカウントにはホストの権限がありません。</p>}
       {status === "error" && <p role="alert">認証状態を確認できませんでした。</p>}
       {error && <p role="alert">{error}</p>}
