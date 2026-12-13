@@ -170,6 +170,11 @@ export function LocalRoom({
         setDisplayImage({ id: payload.questionId, data: payload.data });
         return;
       }
+      if (payload.type === "left") {
+        roomClosed.current = true;
+        onLeave();
+        return;
+      }
       if (payload.type === "room-closed") {
         roomClosed.current = true;
         onLeave();
@@ -335,12 +340,12 @@ export function LocalRoom({
         </Button>
         <Button
           variant="outline"
-          disabled={host && !connected}
+          disabled={!connected}
           onClick={() => {
             if (host) {
               send("delete-room");
             } else {
-              onLeave();
+              send("leave");
             }
           }}
         >

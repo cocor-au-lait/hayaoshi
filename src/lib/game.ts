@@ -62,6 +62,22 @@ export function addMember(room: Room, member: Member): void {
   room.members.push({ ...member, name: normalizedName });
 }
 
+// 明示的な退出では席と名前を解放し、切断やリロードでは状態を保持する。
+export function removeMember(room: Room, memberId: string): void {
+  const index = room.members.findIndex((member) => member.id === memberId);
+  if (index < 0 || room.members[index]?.role === "host") {
+    throw new Error("Member permission required");
+  }
+  room.members.splice(index, 1);
+  const questions = room.questions ?? (room.question ? [room.question] : []);
+  for (const question of questions) {
+    question.answers = question.answers.filter((answer) => answer.memberId !== memberId);
+  }
+  if (room.question) {
+    room.question.answers = room.question.answers.filter((answer) => answer.memberId !== memberId);
+  }
+}
+
 function requireHost(room: Room, actorId: string): void {
   if (room.hostId !== actorId) {
     throw new Error("Host permission required");

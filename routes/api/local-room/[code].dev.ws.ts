@@ -10,6 +10,7 @@ import {
   questionImageKey,
   reportAnswer,
   removeQuestion,
+  removeMember,
   revealAnswer,
   startQuestion,
   viewRoom,
@@ -34,6 +35,7 @@ const ClientMessage = z.object({
     "next",
     "finish",
     "delete-room",
+    "leave",
   ]),
   memberId: z
     .string()
@@ -88,6 +90,7 @@ const errorMessages = {
 const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), room: z.unknown(), memberId: z.string() }),
   z.object({ type: z.literal("room-closed") }),
+  z.object({ type: z.literal("left") }),
   z.object({ type: z.literal("image"), questionId: z.string(), data: z.string() }),
   z.object({ type: z.literal("error"), message: z.string(), code: z.string().optional() }),
 ]);
@@ -135,6 +138,7 @@ export default defineRoom({
     await previous;
     let rollbackImage: string | undefined;
     let previousImage: string | undefined;
+    let departingMember: string | undefined;
     let pendingToken: { key: string; hash: string } | undefined;
     try {
       const pendingDeletes = await ctx.storage.get<Array<string>>("imageCleanup");
@@ -222,7 +226,8 @@ export default defineRoom({
         if (
           !room ||
           !connectionMember.success ||
-          connectionMember.data.memberId !== event.memberId
+          connectionMember.data.memberId !== event.memberId ||
+          !room.members.some((member) => member.id === event.memberId)
         ) {
           throw new Error("ルームに入室してください");
         }
@@ -248,6 +253,10 @@ export default defineRoom({
         }
         const questionId = event.questionId ?? "";
         switch (event.type) {
+          case "leave":
+            removeMember(room, event.memberId);
+            departingMember = event.memberId;
+            break;
           case "prepare": {
             if (room.hostId !== event.memberId) {
               throw new Error("Host permission required");
@@ -354,6 +363,9 @@ export default defineRoom({
       // 古い画像の削除予定と問題の更新を同時に保存し、削除失敗時に再試行する。
       await ctx.storage.transaction(async (transaction) => {
         await transaction.put("room", room);
+        if (departingMember) {
+          await transaction.delete("token:" + departingMember);
+        }
         if (pendingToken) {
           await transaction.put(pendingToken.key, pendingToken.hash);
         }
@@ -363,6 +375,16 @@ export default defineRoom({
         }
       });
       rollbackImage = undefined;
+      if (departingMember) {
+        // 同じ参加者の別タブにも退出を通知し、古い接続からの操作を防ぐ。
+        for (const connection of ctx.room.getConnections()) {
+          const state = z.object({ memberId: z.string() }).safeParse(connection.state);
+          if (state.success && state.data.memberId === departingMember) {
+            await connection.send({ type: "left" });
+            connection.close(1000, "Member left");
+          }
+        }
+      }
       for (const connection of ctx.room.getConnections()) {
         const parsedState = z.object({ memberId: z.string() }).safeParse(connection.state);
         const state = parsedState.success ? parsedState.data : undefined;

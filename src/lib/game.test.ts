@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   addMember,
+  removeMember,
   buzz,
   closeQuestion,
   prepareQuestion,
@@ -24,6 +25,21 @@ function room(): Room {
 }
 
 describe("room progression", () => {
+  test("明示的な退出で名前とアイコンを解放し、ホストは退出できない", () => {
+    const state = room();
+    addMember(state, { id: "p", name: "ねこ", icon: "cat", role: "player", score: 0 });
+    prepareQuestion(state, "h", { id: "q", kind: "text", content: "question", solution: "answer" });
+    startQuestion(state, "h");
+    buzz(state, "p", "q");
+    removeMember(state, "p");
+    expect(state.members.some((member) => member.id === "p")).toBe(false);
+    expect(state.question?.answers).toEqual([]);
+    addMember(state, { id: "s", name: "ねこ", icon: "cat", role: "spectator", score: 0 });
+    expect(() => {
+      removeMember(state, "h");
+    }).toThrow();
+  });
+
   test("hides drafts and answers and awards points once", () => {
     const state = room();
     addMember(state, { id: "p", name: "たぬき", icon: "raccoon", role: "player", score: 0 });
