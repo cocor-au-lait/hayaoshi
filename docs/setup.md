@@ -48,3 +48,5 @@ mise exec -- bun x void init --toolchain vite-plus --framework react --starter s
 ## UI コンポーネント
 
 Tailwind CSS の設定は pages/style.css、shadcn/ui の設定は components.json に置く。コンポーネントは mise exec -- bun x shadcn@latest add button のように追加し、src/components/ui に生成したコードを管理する。
+
+画面のスタイルは Tailwind CSS のユーティリティと shadcn/ui コンポーネントを使用する。色などの共通トークンは pages/style.css に集約し、現在の値は仮設定である。
