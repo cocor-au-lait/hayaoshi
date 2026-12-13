@@ -93,8 +93,13 @@ export function LocalRoom({
   const [imageLoading, setImageLoading] = useState(false);
   const imageInput = useRef<HTMLInputElement>(null);
   const imageLoadId = useRef(0);
-  const [displayImage, setDisplayImage] = useState<{ id: string; data: string } | null>(null);
+  const [displayImage, setDisplayImage] = useState<{
+    id: string;
+    key: string;
+    data: string;
+  } | null>(null);
   const requestedImage = useRef("");
+  const [imageFailed, setImageFailed] = useState(false);
   const [solution, setSolution] = useState("");
   const [answer, setAnswer] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -118,6 +123,8 @@ export function LocalRoom({
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     const connection = new WebSocket(url);
     socket.current = connection;
+    // 切断時に応答が届かなかった画像は、再接続後の状態受信で取得し直す。
+    requestedImage.current = "";
     // 応答がない接続を接続中のまま放置せず、再試行できるようにする。
     const timer = window.setTimeout(() => {
       if (socket.current === connection) {
@@ -129,6 +136,7 @@ export function LocalRoom({
       }
     }, 10_000);
     connection.addEventListener("open", () => {
+      setImageFailed(false);
       connection.send(
         JSON.stringify({
           type: mode === "create" && !resume && !joined.current ? "create" : "join",
@@ -163,11 +171,14 @@ export function LocalRoom({
         payload.type === "image" &&
         "questionId" in payload &&
         "data" in payload &&
+        "key" in payload &&
+        typeof payload.key === "string" &&
         typeof payload.questionId === "string" &&
         typeof payload.data === "string" &&
         payload.data.startsWith("data:image/png;base64,")
       ) {
-        setDisplayImage({ id: payload.questionId, data: payload.data });
+        setDisplayImage({ id: payload.questionId, key: payload.key, data: payload.data });
+        setImageFailed(false);
         return;
       }
       if (payload.type === "left") {
@@ -239,6 +250,9 @@ export function LocalRoom({
         }
       }
       if (payload.type === "error" && "message" in payload) {
+        if ("code" in payload && payload.code === "IMAGE_UNAVAILABLE") {
+          setImageFailed(true);
+        }
         setMessage(String(payload.message));
         setErrorCode(
           "code" in payload && typeof payload.code === "string" ? payload.code : "ERROR",
@@ -411,6 +425,10 @@ export function LocalRoom({
         <fieldset disabled={!connected} className="space-y-6 disabled:opacity-60">
           <section className="rounded-xl border p-5">
             <h2 className="mb-3 text-lg font-semibold">メンバー</h2>
+            <p className="mb-3 text-sm text-muted-foreground">
+              参加者 {room.members.filter((member) => member.role !== "host").length} / 30
+              人（ホストを除く）
+            </p>
             <ul className="flex flex-wrap gap-3">
               {room.members.map((member) => (
                 <li className="rounded-md bg-muted px-3 py-2" key={member.id}>
@@ -434,6 +452,25 @@ export function LocalRoom({
                       ? "締め切り"
                       : "答え"}
               </h2>
+            )}
+            {host && room.phase !== "preparing" && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setEditingId(null);
+                    setQuestion("");
+                    setSolution("");
+                    setAnswer("");
+                    send("reset");
+                  }}
+                >
+                  問題作成へ戻る
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  問題を残し、回答と得点をリセットする
+                </span>
+              </div>
             )}
             {room.phase !== "preparing" && room.phase !== "finished" && (
               <p className="text-sm text-muted-foreground">
@@ -547,6 +584,8 @@ export function LocalRoom({
                     (!removeImage &&
                       editingId &&
                       displayImage?.id === editingId &&
+                      displayImage.key ===
+                        room.questions.find((item) => item.id === editingId)?.imageKey &&
                       displayImage.data)) && (
                     <img
                       className="max-h-72 max-w-full rounded-md object-contain"
@@ -631,12 +670,22 @@ export function LocalRoom({
                   <p className="whitespace-pre-wrap text-xl">{current.content}</p>
                 )}
                 {current.imageKey &&
-                  (displayImage?.id === current.id ? (
+                  (displayImage?.id === current.id && displayImage.key === current.imageKey ? (
                     <img
                       className="max-h-[70vh] max-w-full object-contain"
                       src={displayImage.data}
                       alt="問題画像"
                     />
+                  ) : imageFailed ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setImageFailed(false);
+                        send("image", { questionId: current.id });
+                      }}
+                    >
+                      画像を再取得
+                    </Button>
                   ) : (
                     <p>画像を読み込み中...</p>
                   ))}

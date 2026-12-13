@@ -3,7 +3,10 @@ import { RequestLimiter } from "../durable-objects/request-limiter";
 
 export default defineMiddleware(async (context, next) => {
   const path = new URL(context.req.url).pathname;
-  if (!import.meta.env.DEV && (path.startsWith("/api/room/") || path === "/api/host/rooms")) {
+  if (
+    !import.meta.env.DEV &&
+    (path.startsWith("/api/room/") || path.startsWith("/api/host/rooms"))
+  ) {
     // 認証前の存在確認や接続も含め、アプリ全体のアクセス量に上限を設ける。
     const result = await RequestLimiter.get("room-requests-daily").consume(
       5000,

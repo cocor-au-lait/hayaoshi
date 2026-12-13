@@ -89,7 +89,6 @@ export function HostAuth({ onAllowedChange }: { onAllowedChange: (allowed: boole
   return (
     <div className="space-y-3 rounded-lg bg-muted p-4 text-sm" aria-live="polite">
       {status === "loading" && <p>ホストの認証状態を確認しています...</p>}
-      {status === "signed-out" && <p>ホストとして利用するには GitHub でログインしてください。</p>}
       {status === "allowed" && <p>ホストとして認証されました。</p>}
       {status === "denied" && <p>このアカウントにはホストの権限がありません。</p>}
       {status === "error" && <p role="alert">認証状態を確認できませんでした。</p>}

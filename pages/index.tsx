@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { HomeInviteForm } from "@/components/home-invite-form";
+import { HomeHostForm } from "@/components/home-host-form";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { Button } from "@/components/ui/button";
 import { LocalRoom } from "@/components/local-room";
 import { HostAuth } from "@/components/host-auth";
-import { EmojiPicker, loadEmojis } from "@/components/emoji-picker";
+import { loadEmojis } from "@/components/emoji-picker";
 import type { EmojiOption } from "@/components/emoji-picker";
 import "./style.css";
 
@@ -50,7 +51,9 @@ export default function HomePage() {
   const [hostAllowed, setHostAllowed] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [existingRoom, setExistingRoom] = useState(false);
+  const [hostStatus, setHostStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const restoreToken = useRef("");
   const [inviteError, setInviteError] = useState<"missing" | "connection" | null>(null);
 
   // 名前入力や自動入室の前に、招待先のルームが存在するか確認する。
@@ -101,18 +104,13 @@ export default function HomePage() {
             setInviteError("connection");
           } else {
             const previous = readStored("hayaoshi.room." + inviteCode, sessionSchema);
-            const profile = readStored("hayaoshi.profile", profileSchema);
-            if (previous && previous.code === inviteCode) {
+            if (
+              previous &&
+              previous.code === inviteCode &&
+              (previous.mode !== "create" || import.meta.env.DEV)
+            ) {
               setResume(true);
               setSession({ ...previous, token: previous.token ?? crypto.randomUUID() });
-            } else if (profile) {
-              setResume(true);
-              setSession({
-                ...profile,
-                code: inviteCode,
-                memberId: crypto.randomUUID(),
-                token: crypto.randomUUID(),
-              });
             }
           }
         } catch {
@@ -122,6 +120,14 @@ export default function HomePage() {
           setInviteError("connection");
         }
       }
+      if (!inviteCode && import.meta.env.DEV) {
+        const previous = readStored("hayaoshi.host.room", sessionSchema);
+        if (previous?.mode === "create") {
+          setResume(true);
+          setSession(previous);
+        }
+      }
+      localStorage.removeItem("hayaoshi.profile");
       setReady(true);
     }
     const timer = window.setTimeout(() => {
@@ -138,25 +144,80 @@ export default function HomePage() {
       return;
     }
     localStorage.setItem("hayaoshi.room." + session.code, JSON.stringify(session));
-    localStorage.setItem(
-      "hayaoshi.profile",
-      JSON.stringify({
-        name: session.name,
-        icon: session.icon,
-        mode: session.mode === "spectator" ? "spectator" : "player",
-      }),
-    );
-    window.history.replaceState(null, "", "/?code=" + encodeURIComponent(session.code));
+    if (session.mode === "create") {
+      localStorage.setItem("hayaoshi.host.room", JSON.stringify(session));
+      window.history.replaceState(null, "", "/");
+    } else {
+      window.history.replaceState(null, "", "/?code=" + encodeURIComponent(session.code));
+    }
   }, [session]);
 
   const leaveRoom = useCallback(() => {
     if (session) {
       localStorage.removeItem("hayaoshi.room." + session.code);
+      if (session.mode === "create") {
+        localStorage.removeItem("hayaoshi.host.room");
+      }
     }
     setSession(null);
     setInvited(false);
+    setHostName("");
+    setMode("player");
     window.history.replaceState(null, "", "/");
   }, [session]);
+
+  useEffect(() => {
+    if (!ready || invited || session || !hostAllowed || import.meta.env.DEV) {
+      return;
+    }
+    const controller = new AbortController();
+    if (!restoreToken.current) {
+      restoreToken.current = crypto.randomUUID();
+    }
+    async function restoreHostRoom() {
+      setHostStatus("loading");
+      try {
+        const response = await fetch("/api/host/rooms/resume", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: restoreToken.current }),
+          signal: controller.signal,
+        });
+        if (response.status === 404) {
+          setHostStatus("ready");
+          return;
+        }
+        if (!response.ok) {
+          throw new Error("ルームの確認に失敗した。");
+        }
+        const body: unknown = await response.json();
+        const value = z
+          .object({
+            code: z.string().min(1),
+            memberId: z.string().min(1),
+            name: z.string().min(1),
+            icon: z.string().min(1),
+            roomName: z.string(),
+            roomIcon: z.string(),
+          })
+          .parse(body);
+        const next = { ...value, token: restoreToken.current, mode: "create" as const };
+        localStorage.setItem("hayaoshi.host.room", JSON.stringify(next));
+        localStorage.setItem("hayaoshi.room." + next.code, JSON.stringify(next));
+        setResume(true);
+        setSession(next);
+        setHostStatus("ready");
+      } catch {
+        if (!controller.signal.aborted) {
+          setHostStatus("error");
+        }
+      }
+    }
+    void restoreHostRoom();
+    return () => {
+      controller.abort();
+    };
+  }, [ready, invited, session, hostAllowed, restoreAttempt]);
 
   function enterRoom(next: Session, reconnect: boolean) {
     setResume(reconnect);
@@ -180,7 +241,6 @@ export default function HomePage() {
     }
     setCreating(true);
     setCreateError("");
-    setExistingRoom(false);
     try {
       const response = await fetch("/api/host/rooms", {
         method: "POST",
@@ -189,7 +249,9 @@ export default function HomePage() {
       });
       const body: unknown = await response.json();
       if (!response.ok) {
-        setExistingRoom(response.status === 409);
+        if (response.status === 409) {
+          setRestoreAttempt((value) => value + 1);
+        }
         const failure = z.object({ error: z.string() }).safeParse(body);
         throw new Error(failure.success ? failure.data.error : "ルームを作成できなかった。");
       }
@@ -198,26 +260,11 @@ export default function HomePage() {
       const session = { ...next, code: result.code, mode: "create" as const };
       // 入室の通信前に保存し、リロード時もホストとして再接続できるようにする。
       localStorage.setItem("hayaoshi.room." + result.code, JSON.stringify(session));
-      window.history.replaceState(null, "", "/?code=" + encodeURIComponent(result.code));
+      localStorage.setItem("hayaoshi.host.room", JSON.stringify(session));
+      window.history.replaceState(null, "", "/");
       enterRoom(session, true);
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : "ルームを作成できなかった。");
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function closeExistingRoom() {
-    setCreating(true);
-    setCreateError("");
-    try {
-      const response = await fetch("/api/host/rooms", { method: "DELETE" });
-      if (!response.ok) {
-        throw new Error("ルームを閉じられなかった。");
-      }
-      setExistingRoom(false);
-    } catch (error) {
-      setCreateError(error instanceof Error ? error.message : "ルームを閉じられなかった。");
     } finally {
       setCreating(false);
     }
@@ -237,11 +284,17 @@ export default function HomePage() {
         resume={resume}
         onJoined={saveSession}
         onBack={() => {
-          setCode(session.code);
-          setHostName(session.name);
-          setHostIcon(session.icon);
-          setInvited(true);
-          setSession(null);
+          if (session.mode === "create") {
+            setHostAllowed(false);
+            setHostStatus("idle");
+            setSession(null);
+          } else {
+            setCode(session.code);
+            setHostName(session.name);
+            setHostIcon(session.icon);
+            setInvited(true);
+            setSession(null);
+          }
         }}
         onSpectate={() => {
           setResume(true);
@@ -278,59 +331,23 @@ export default function HomePage() {
 
   if (invited) {
     return (
-      <main className="mx-auto max-w-md space-y-5 p-6">
-        {!emojis.length && (
-          <p role="status">
-            {emojiError
-              ? "絵文字を読み込めませんでした。再読み込みしてください。"
-              : "絵文字を読み込み中..."}
-          </p>
-        )}
-        <h1 className="text-2xl font-bold">ルームに参加</h1>
-        <p>コード {code}</p>
-        <label className="block">
-          名前
-          <input
-            className="mt-2 w-full rounded-md border border-input p-3"
-            value={hostName}
-            maxLength={30}
-            onChange={(event) => {
-              setHostName(event.target.value);
-            }}
-          />
-        </label>
-        <EmojiPicker emojis={emojis} label="アイコン" value={hostIcon} onChange={setHostIcon} />
-        <label className="block">
-          参加方法
-          <select
-            className="mt-2 w-full rounded-md border border-input p-3"
-            value={mode}
-            onChange={(event) => {
-              setMode(event.target.value === "spectator" ? "spectator" : "player");
-            }}
-          >
-            <option value="player">参戦</option>
-            <option value="spectator">観戦</option>
-          </select>
-        </label>
-        <Button
-          disabled={!emojis.length || !hostIcon || !hostName.trim()}
-          onClick={() => {
-            enterRoom(
-              {
-                code,
-                memberId: crypto.randomUUID(),
-                mode,
-                name: hostName,
-                icon: hostIcon,
-              },
-              true,
-            );
-          }}
-        >
-          参加する
-        </Button>
-      </main>
+      <HomeInviteForm
+        emojis={emojis}
+        emojiError={emojiError}
+        code={code}
+        hostName={hostName}
+        setHostName={setHostName}
+        hostIcon={hostIcon}
+        setHostIcon={setHostIcon}
+        mode={mode}
+        setMode={setMode}
+        onJoin={() => {
+          enterRoom(
+            { code, memberId: crypto.randomUUID(), mode, name: hostName, icon: hostIcon },
+            true,
+          );
+        }}
+      />
     );
   }
 
@@ -344,184 +361,61 @@ export default function HomePage() {
           {import.meta.env.DEV ? "開発中" : "早押しクイズ"}
         </span>
       </header>
-      <section className="relative py-12 sm:py-18">
-        <p className="text-sm font-semibold tracking-wide text-primary">
-          みんなであつまって、ひらめきを競おう
-        </p>
-        <h1 className="my-5 text-5xl font-bold leading-tight tracking-tight sm:text-7xl">
-          ひらめいたら、
-          <br />
-          <span className="text-primary">いちばんに。</span>
-        </h1>
-        <p className="leading-8 text-muted-foreground">
-          好きな問題を持ち寄って、友だちと早押しクイズ。
-          <br />
-          観戦だけでも楽しめる、小さなクイズのへや。
-        </p>
-        <div
-          className="relative mx-auto mt-8 grid size-36 -rotate-6 place-items-center rounded-full bg-secondary text-6xl sm:absolute sm:top-20 sm:right-[9%] sm:mt-0 sm:size-52 sm:text-8xl"
-          aria-hidden="true"
-        >
-          <span>💡</span>
-          <span>⚡</span>
-          <span>🎉</span>
-        </div>
-      </section>
-      {!emojis.length && (
+      {!hostAllowed && (
+        <section className="relative py-12 sm:py-18">
+          <p className="text-sm font-semibold tracking-wide text-primary">
+            みんなであつまって、ひらめきを競おう
+          </p>
+          <h1 className="my-5 text-5xl font-bold leading-tight tracking-tight sm:text-7xl">
+            ひらめいたら、
+            <br />
+            <span className="text-primary">いちばんに。</span>
+          </h1>
+          <p className="leading-8 text-muted-foreground">
+            好きな問題を持ち寄って、友だちと早押しクイズ。
+            <br />
+            観戦だけでも楽しめる、小さなクイズのへや。
+          </p>
+          <div
+            className="relative mx-auto mt-8 grid size-36 -rotate-6 place-items-center rounded-full bg-secondary text-6xl sm:absolute sm:top-20 sm:right-[9%] sm:mt-0 sm:size-52 sm:text-8xl"
+            aria-hidden="true"
+          >
+            <span>💡</span>
+            <span>⚡</span>
+            <span>🎉</span>
+          </div>
+        </section>
+      )}
+      {(import.meta.env.DEV || hostAllowed) && !emojis.length && (
         <p role="status">
           {emojiError
             ? "絵文字を読み込めませんでした。再読み込みしてください。"
             : "絵文字を読み込み中..."}
         </p>
       )}
-      <section className="grid gap-6 md:grid-cols-2" aria-label="ルームの操作">
-        <article className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
-          <div className="grid size-13 place-items-center rounded-xl bg-secondary text-2xl">✨</div>
-          <h2 className="mt-5 mb-1 text-2xl font-semibold">へやをつくる</h2>
-          <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">
-            ホストになって、クイズをはじめよう。
-          </p>
-          {!import.meta.env.DEV && <HostAuth onAllowedChange={setHostAllowed} />}
-          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-name">
-            へやの名前
-          </label>
-          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
-            <EmojiPicker
-              emojis={emojis}
-              label="部屋のアイコン"
-              value={roomIcon}
-              onChange={setRoomIcon}
-            />
-            <input
-              className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
-              id="room-name"
-              required
-              maxLength={30}
-              value={roomName}
-              onChange={(event) => {
-                setRoomName(event.target.value);
-              }}
-            />
-          </div>
-          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="host-name">
-            あなたの名前
-          </label>
-          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
-            <EmojiPicker
-              emojis={emojis}
-              label="あなたのアイコン"
-              value={hostIcon}
-              onChange={setHostIcon}
-            />
-            <input
-              className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
-              id="host-name"
-              required
-              maxLength={30}
-              value={hostName}
-              onChange={(event) => {
-                setHostName(event.target.value);
-              }}
-            />
-          </div>
-          <Button
-            className="mt-6 h-12 w-full"
-            disabled={
-              (!import.meta.env.DEV && !hostAllowed) ||
-              creating ||
-              !emojis.length ||
-              !roomIcon ||
-              !hostIcon ||
-              !hostName.trim() ||
-              !roomName.trim()
-            }
-            onClick={() => void createRoom()}
-          >
-            へやをつくる
-          </Button>
-          {createError && (
-            <p role="alert" className="mt-2 text-sm text-destructive">
-              {createError}
-            </p>
-          )}
-          {existingRoom && (
-            <Button
-              className="mt-2 w-full"
-              variant="outline"
-              disabled={creating}
-              onClick={() => void closeExistingRoom()}
-            >
-              作成済みのルームを閉じる
-            </Button>
-          )}
-          {import.meta.env.DEV && (
-            <small className="mt-2 block text-center text-muted-foreground">
-              ローカル開発環境で利用できます
-            </small>
-          )}
-        </article>
-        <article className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
-          <div className="grid size-13 place-items-center rounded-xl bg-secondary text-2xl">🔑</div>
-          <h2 className="mt-5 mb-1 text-2xl font-semibold">へやにはいる</h2>
-          <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">
-            教えてもらったコードで参加しよう。
-          </p>
-          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-code">
-            ルームコード
-          </label>
-          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
-            <input
-              className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
-              id="room-code"
-              placeholder="コードを入力"
-              autoComplete="off"
-              value={code}
-              onChange={(event) => {
-                setCode(event.target.value);
-              }}
-            />
-          </div>
-          <label className="mt-4 block text-sm font-medium" htmlFor="join-mode">
-            参加方法
-          </label>
-          <select
-            id="join-mode"
-            className="mt-2 w-full rounded-md border border-input bg-background p-3"
-            value={mode}
-            onChange={(event) => {
-              setMode(event.target.value === "spectator" ? "spectator" : "player");
-            }}
-          >
-            <option value="player">参戦</option>
-            <option value="spectator">観戦</option>
-          </select>
-          <Button
-            className="mt-6 h-12 w-full"
-            variant="outline"
-            disabled={!emojis.length || !hostIcon || !code.trim() || !hostName.trim()}
-            onClick={() => {
-              enterRoom(
-                {
-                  code: import.meta.env.DEV ? code.trim() : code.trim().toUpperCase(),
-                  memberId: crypto.randomUUID(),
-                  mode,
-                  name: hostName,
-                  icon: hostIcon,
-                },
-                true,
-              );
-            }}
-          >
-            へやにはいる
-          </Button>
-          <small className="mt-2 block text-center text-muted-foreground">
-            上の「あなたの名前」で入室します
-          </small>
-          <div className="mt-8 flex gap-3 rounded-lg bg-muted p-4 text-sm leading-6 text-muted-foreground">
-            👀 <span>参加するか、観戦するかは入室時に選べます。</span>
-          </div>
-        </article>
-      </section>
+      {!import.meta.env.DEV && <HostAuth onAllowedChange={setHostAllowed} />}
+      {(import.meta.env.DEV || hostAllowed) && (
+        <HomeHostForm
+          hostStatus={hostStatus}
+          onRetry={() => {
+            setRestoreAttempt((value) => value + 1);
+          }}
+          emojis={emojis}
+          roomIcon={roomIcon}
+          setRoomIcon={setRoomIcon}
+          roomName={roomName}
+          setRoomName={setRoomName}
+          hostIcon={hostIcon}
+          setHostIcon={setHostIcon}
+          hostName={hostName}
+          setHostName={setHostName}
+          creating={creating}
+          createError={createError}
+          onCreateRoom={() => {
+            void createRoom();
+          }}
+        />
+      )}
       <footer className="py-12 text-center text-xs text-muted-foreground">
         ひらめきが集まる場所。
       </footer>

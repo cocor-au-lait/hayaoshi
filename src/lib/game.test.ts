@@ -8,6 +8,7 @@ import {
   nextQuestion,
   writeAnswer,
   reportAnswer,
+  resetRoom,
   revealAnswer,
   startQuestion,
   viewRoom,
@@ -132,5 +133,78 @@ describe("room progression", () => {
     startQuestion(state, "h");
     expect(viewRoom(state, "p").question?.content).toBe("");
     expect(viewRoom(state, "p").question?.imageKey).toBe("old.png");
+  });
+});
+
+describe("game reset", () => {
+  for (const phase of ["open", "closed", "revealed", "finished"] as const) {
+    test(`resets ${phase} while retaining questions and images`, () => {
+      const state = room();
+      addMember(state, { id: "p", name: "player", icon: "cat", role: "player", score: 0 });
+      prepareQuestion(state, "h", {
+        id: "q1",
+        kind: "text",
+        content: "first",
+        imageKey: "image.png",
+        solution: "one",
+      });
+      prepareQuestion(state, "h", {
+        id: "q2",
+        kind: "image",
+        content: "legacy.png",
+        solution: "two",
+      });
+      startQuestion(state, "h");
+      buzz(state, "p", "q1");
+      closeQuestion(state, "h", "q1");
+      revealAnswer(state, "h", "q1");
+      reportAnswer(state, "p", "q1", true);
+      nextQuestion(state, "h");
+      buzz(state, "p", "q2");
+      if (phase !== "open") {
+        closeQuestion(state, "h", "q2");
+      }
+      if (phase === "revealed" || phase === "finished") {
+        revealAnswer(state, "h", "q2");
+      }
+      if (phase === "finished") {
+        nextQuestion(state, "h");
+      }
+      const before = structuredClone(state);
+      expect(() => {
+        resetRoom(state, "p");
+      }).toThrow("Host permission required");
+      expect(state).toEqual(before);
+      resetRoom(state, "h");
+      expect(state.phase).toBe("preparing");
+      expect(state.started).toBe(false);
+      expect(state.questionIndex).toBe(0);
+      expect(state.members.every((member) => member.score === 0)).toBe(true);
+      expect(state.questions?.map((question) => question.answers)).toEqual([[], []]);
+      expect(state.questions?.[0]?.imageKey).toBe("image.png");
+      expect(state.questions?.[1]?.content).toBe("legacy.png");
+      expect(state.question?.id).toBe("q1");
+      addMember(state, { id: "new", name: "new", icon: "fox", role: "player", score: 0 });
+      startQuestion(state, "h");
+      expect(state.question?.id).toBe("q1");
+      expect(buzz(state, "p", "q1")).toBe(1);
+    });
+  }
+  test("rejects reset during preparation and supports legacy single-question rooms", () => {
+    const state = room();
+    expect(() => {
+      resetRoom(state, "h");
+    }).toThrow();
+    state.question = {
+      id: "old",
+      kind: "image",
+      content: "old.png",
+      solution: "answer",
+      answers: [],
+    };
+    startQuestion(state, "h");
+    resetRoom(state, "h");
+    expect(state.question.content).toBe("old.png");
+    expect(state.questions).toHaveLength(1);
   });
 });

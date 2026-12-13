@@ -238,6 +238,25 @@ export function nextQuestion(room: Room, actorId: string): void {
   room.phase = room.question ? "open" : "finished";
 }
 
+export function resetRoom(room: Room, actorId: string): void {
+  requireHost(room, actorId);
+  if (room.phase === "preparing") {
+    throw new Error("Cannot reset now");
+  }
+  // 最初から再開するため、全問題の回答と参加者の得点を同時に初期化する。
+  const questions = roomQuestions(room);
+  for (const question of questions) {
+    question.answers = [];
+  }
+  for (const member of room.members) {
+    member.score = 0;
+  }
+  room.questionIndex = 0;
+  room.question = questions[0] ?? null;
+  room.phase = "preparing";
+  room.started = false;
+}
+
 export function finishRoom(room: Room, actorId: string): void {
   requireHost(room, actorId);
   if (room.phase !== "revealed" || (room.questionIndex ?? 0) + 1 < roomQuestions(room).length) {

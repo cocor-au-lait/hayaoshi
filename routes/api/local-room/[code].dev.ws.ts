@@ -9,6 +9,7 @@ import {
   prepareQuestion,
   questionImageKey,
   reportAnswer,
+  resetRoom,
   removeQuestion,
   removeMember,
   revealAnswer,
@@ -34,6 +35,7 @@ const ClientMessage = z.object({
     "report",
     "next",
     "finish",
+    "reset",
     "delete-room",
     "leave",
   ]),
@@ -90,7 +92,7 @@ const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), room: z.unknown(), memberId: z.string() }),
   z.object({ type: z.literal("room-closed") }),
   z.object({ type: z.literal("left") }),
-  z.object({ type: z.literal("image"), questionId: z.string(), data: z.string() }),
+  z.object({ type: z.literal("image"), questionId: z.string(), key: z.string(), data: z.string() }),
   z.object({ type: z.literal("error"), message: z.string(), code: z.string().optional() }),
 ]);
 
@@ -328,6 +330,7 @@ export default defineRoom({
             await ctx.connection.send({
               type: "image",
               questionId,
+              key,
               data: "data:image/png;base64," + btoa(binary),
             });
             return;
@@ -359,6 +362,9 @@ export default defineRoom({
             break;
           case "next":
             nextQuestion(room, event.memberId);
+            break;
+          case "reset":
+            resetRoom(room, event.memberId);
             break;
           case "finish":
             finishRoom(room, event.memberId);
@@ -413,6 +419,7 @@ export default defineRoom({
       }
       await ctx.connection.send({
         type: "error",
+        code: event.type === "image" ? "IMAGE_UNAVAILABLE" : undefined,
         message:
           error instanceof Error
             ? (Object.entries(errorMessages).find(([key]) => key === error.message)?.[1] ??
