@@ -1,26 +1,21 @@
 {
-  "extends": "./.void/tsconfig.json",
+  "extends": ["@tsconfig/strictest/tsconfig.json", "./.void/tsconfig.json"],
   "compilerOptions": {
-    "paths": { "@/*": ["./src/*"], "@schema": ["./db/schema.ts"], "@schema/*": ["./db/schema/*"], "void/db": ["./.void/db.d.ts"], "void/routes": ["./.void/routes.d.ts"] },
+    "paths": {
+      "@/*": ["./src/*"],
+      "@schema": ["./db/schema.ts"],
+      "@schema/*": ["./db/schema/*"],
+      "void/db": ["./.void/db.d.ts"],
+      "void/routes": ["./.void/routes.d.ts"]
+    },
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "types": [
-      "void/env", "bun"
-    ],
+    "types": ["void/env", "bun"],
     "jsx": "react-jsx"
   },
-  "include": [
-    "src",
-    "pages",
-    "routes",
-    "middleware",
-    "crons",
-    "queues",
-    "workflows",
-    "db"
-  ]
+  "include": ["src", "pages", "routes", "middleware", "crons", "queues", "workflows", "db"]
 }

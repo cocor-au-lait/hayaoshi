@@ -21,14 +21,14 @@ export interface Question {
   kind: "text" | "image";
   content: string;
   solution: string;
-  answers: Answer[];
+  answers: Array<Answer>;
 }
 
 export interface Room {
   hostId: string;
   phase: Phase;
   started: boolean;
-  members: Member[];
+  members: Array<Member>;
   question: Question | null;
 }
 
@@ -43,18 +43,23 @@ export function addMember(room: Room, member: Member): void {
   if (room.started && member.role === "player") {
     throw new Error("The game has already started");
   }
-  if (room.members.some((existing) =>
-    existing.id === member.id ||
-    existing.name.normalize("NFKC").trim() === normalizedName ||
-    existing.icon === member.icon
-  )) {
+  if (
+    room.members.some(
+      (existing) =>
+        existing.id === member.id ||
+        existing.name.normalize("NFKC").trim() === normalizedName ||
+        existing.icon === member.icon,
+    )
+  ) {
     throw new Error("Member name or icon is already in use");
   }
   room.members.push({ ...member, name: normalizedName });
 }
 
 function requireHost(room: Room, actorId: string): void {
-  if (room.hostId !== actorId) throw new Error("Host permission required");
+  if (room.hostId !== actorId) {
+    throw new Error("Host permission required");
+  }
 }
 
 function requireQuestion(room: Room, questionId: string, phase: Phase): Question {
@@ -70,7 +75,12 @@ export function prepareQuestion(
   question: Omit<Question, "answers">,
 ): void {
   requireHost(room, actorId);
-  if (room.phase !== "preparing" || !question.id || !question.content.trim() || !question.solution.trim()) {
+  if (
+    room.phase !== "preparing" ||
+    !question.id ||
+    !question.content.trim() ||
+    !question.solution.trim()
+  ) {
     throw new Error("Invalid question");
   }
   room.question = { ...question, answers: [] };
@@ -78,7 +88,9 @@ export function prepareQuestion(
 
 export function startQuestion(room: Room, actorId: string): void {
   requireHost(room, actorId);
-  if (room.phase !== "preparing" || !room.question) throw new Error("Question is not ready");
+  if (room.phase !== "preparing" || !room.question) {
+    throw new Error("Question is not ready");
+  }
   room.phase = "open";
   room.started = true;
 }
@@ -89,7 +101,9 @@ export function buzz(room: Room, memberId: string, questionId: string): number {
     throw new Error("Player permission required");
   }
   const existing = question.answers.findIndex((answer) => answer.memberId === memberId);
-  if (existing !== -1) return existing + 1;
+  if (existing !== -1) {
+    return existing + 1;
+  }
   question.answers.push({ memberId, text: "", correct: null, public: false });
   return question.answers.length;
 }
@@ -97,7 +111,9 @@ export function buzz(room: Room, memberId: string, questionId: string): number {
 export function writeAnswer(room: Room, memberId: string, questionId: string, text: string): void {
   const question = requireQuestion(room, questionId, "open");
   const answer = question.answers.find((item) => item.memberId === memberId);
-  if (!answer || text.length > 1000) throw new Error("Invalid answer");
+  if (!answer || text.length > 1000) {
+    throw new Error("Invalid answer");
+  }
   answer.text = text;
 }
 
@@ -127,49 +143,68 @@ export function reportAnswer(
     throw new Error("Invalid report");
   }
   if (answer.correct !== null) {
-    if (answer.correct === correct && answer.public === makePublic) return;
+    if (answer.correct === correct && answer.public === makePublic) {
+      return;
+    }
     throw new Error("Answer already reported");
   }
   answer.correct = correct;
   answer.public = makePublic;
-  if (correct) member.score += 1;
+  if (correct) {
+    member.score += 1;
+  }
 }
 
 export function nextQuestion(room: Room, actorId: string): void {
   requireHost(room, actorId);
-  if (room.phase !== "revealed") throw new Error("Answer has not been revealed");
+  if (room.phase !== "revealed") {
+    throw new Error("Answer has not been revealed");
+  }
   room.question = null;
   room.phase = "preparing";
 }
 
 export function finishRoom(room: Room, actorId: string): void {
   requireHost(room, actorId);
-  if (room.phase !== "revealed" && room.phase !== "preparing") throw new Error("Cannot finish now");
+  if (room.phase !== "revealed" && room.phase !== "preparing") {
+    throw new Error("Cannot finish now");
+  }
   room.question = null;
   room.phase = "finished";
 }
 
 export function viewRoom(room: Room, memberId: string) {
   const viewer = room.members.find((member) => member.id === memberId);
-  if (!viewer) throw new Error("Member permission required");
+  if (!viewer) {
+    throw new Error("Member permission required");
+  }
   const question = room.question;
   const showProblem = viewer.role === "host" || room.phase !== "preparing";
   const showSolution = viewer.role === "host" || room.phase === "revealed";
   return {
     phase: room.phase,
     started: room.started,
-    members: room.members.map(({ id, name, icon, role, score }) => ({ id, name, icon, role, score })),
-    question: question && showProblem ? {
-      id: question.id,
-      kind: question.kind,
-      content: question.content,
-      solution: showSolution ? question.solution : undefined,
-      answers: question.answers.map((answer, index) => ({
-        memberId: answer.memberId,
-        rank: index + 1,
-        text: answer.memberId === memberId || answer.public ? answer.text : undefined,
-        correct: answer.correct,
-      })),
-    } : null,
+    members: room.members.map(({ id, name, icon, role, score }) => ({
+      id,
+      name,
+      icon,
+      role,
+      score,
+    })),
+    question:
+      question && showProblem
+        ? {
+            id: question.id,
+            kind: question.kind,
+            content: question.content,
+            solution: showSolution ? question.solution : undefined,
+            answers: question.answers.map((answer, index) => ({
+              memberId: answer.memberId,
+              rank: index + 1,
+              text: answer.memberId === memberId || answer.public ? answer.text : undefined,
+              correct: answer.correct,
+            })),
+          }
+        : null,
   };
 }

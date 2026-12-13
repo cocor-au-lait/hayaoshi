@@ -1,9 +1,24 @@
 import { describe, expect, test } from "bun:test";
-import { addMember, buzz, closeQuestion, prepareQuestion, reportAnswer, revealAnswer, startQuestion, viewRoom, type Room } from "./game";
+import {
+  addMember,
+  buzz,
+  closeQuestion,
+  prepareQuestion,
+  reportAnswer,
+  revealAnswer,
+  startQuestion,
+  viewRoom,
+} from "./game";
+import type { Room } from "./game";
 
 function room(): Room {
-  return { hostId: "h", phase: "preparing", started: false, question: null,
-    members: [{ id: "h", name: "きつね", icon: "fox", role: "host", score: 0 }] };
+  return {
+    hostId: "h",
+    phase: "preparing",
+    started: false,
+    question: null,
+    members: [{ id: "h", name: "きつね", icon: "fox", role: "host", score: 0 }],
+  };
 }
 
 describe("room progression", () => {
@@ -21,13 +36,17 @@ describe("room progression", () => {
     revealAnswer(state, "h", "q");
     reportAnswer(state, "p", "q", true, false);
     reportAnswer(state, "p", "q", true, false);
-    expect(state.members[1].score).toBe(1);
+    expect(state.members[1]?.score).toBe(1);
   });
 
   test("rejects duplicate names and late players", () => {
     const state = room();
-    expect(() => addMember(state, { id: "p", name: " きつね ", icon: "cat", role: "player", score: 0 })).toThrow();
+    expect(() => {
+      addMember(state, { id: "p", name: " きつね ", icon: "cat", role: "player", score: 0 });
+    }).toThrow();
     state.started = true;
-    expect(() => addMember(state, { id: "p", name: "ねこ", icon: "cat", role: "player", score: 0 })).toThrow();
+    expect(() => {
+      addMember(state, { id: "p", name: "ねこ", icon: "cat", role: "player", score: 0 });
+    }).toThrow();
   });
 });

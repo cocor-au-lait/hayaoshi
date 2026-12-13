@@ -38,39 +38,131 @@ export default function HomePage() {
   return (
     <main className="mx-auto max-w-5xl px-5 sm:px-8">
       <header className="flex h-17 items-center justify-between border-b sm:h-21">
-        <a className="text-xl font-bold text-foreground no-underline" href="/">🎈 <span>はやおしのへや</span></a>
-        <span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">開発中</span>
+        <a className="text-xl font-bold text-foreground no-underline" href="/">
+          🎈 <span>はやおしのへや</span>
+        </a>
+        <span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
+          開発中
+        </span>
       </header>
       <section className="relative py-12 sm:py-18">
-        <p className="text-sm font-semibold tracking-wide text-primary">みんなであつまって、ひらめきを競おう</p>
-        <h1 className="my-5 text-5xl font-bold leading-tight tracking-tight sm:text-7xl">ひらめいたら、<br /><span className="text-primary">いちばんに。</span></h1>
-        <p className="leading-8 text-muted-foreground">好きな問題を持ち寄って、友だちと早押しクイズ。<br />観戦だけでも楽しめる、小さなクイズのへや。</p>
-        <div className="relative mx-auto mt-8 grid size-36 -rotate-6 place-items-center rounded-full bg-secondary text-6xl sm:absolute sm:top-20 sm:right-[9%] sm:mt-0 sm:size-52 sm:text-8xl" aria-hidden="true"><span>💡</span><span>⚡</span><span>🎉</span></div>
+        <p className="text-sm font-semibold tracking-wide text-primary">
+          みんなであつまって、ひらめきを競おう
+        </p>
+        <h1 className="my-5 text-5xl font-bold leading-tight tracking-tight sm:text-7xl">
+          ひらめいたら、
+          <br />
+          <span className="text-primary">いちばんに。</span>
+        </h1>
+        <p className="leading-8 text-muted-foreground">
+          好きな問題を持ち寄って、友だちと早押しクイズ。
+          <br />
+          観戦だけでも楽しめる、小さなクイズのへや。
+        </p>
+        <div
+          className="relative mx-auto mt-8 grid size-36 -rotate-6 place-items-center rounded-full bg-secondary text-6xl sm:absolute sm:top-20 sm:right-[9%] sm:mt-0 sm:size-52 sm:text-8xl"
+          aria-hidden="true"
+        >
+          <span>💡</span>
+          <span>⚡</span>
+          <span>🎉</span>
+        </div>
       </section>
       <section className="grid gap-6 md:grid-cols-2" aria-label="ルームの操作">
         <article className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
           <div className="grid size-13 place-items-center rounded-xl bg-secondary text-2xl">✨</div>
           <h2 className="mt-5 mb-1 text-2xl font-semibold">へやをつくる</h2>
-          <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">ホストになって、クイズをはじめよう。</p>
-          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-name">へやの名前</label>
-          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring"><span aria-hidden="true">{roomIcons[roomIndex]}</span><input className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none" id="room-name" maxLength={30} value={roomName} onChange={(event) => setRoomName(event.target.value)} /><button className="text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring" type="button" onClick={shuffleRoom} aria-label="へやの名前を再抽選">↻</button></div>
-          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="host-name">あなたの名前</label>
-          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring"><span aria-hidden="true">{animalIcons[animalIndex]}</span><input className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none" id="host-name" maxLength={30} value={hostName} onChange={(event) => setHostName(event.target.value)} /><button className="text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring" type="button" onClick={shuffleHost} aria-label="あなたの名前を再抽選">↻</button></div>
-          <Button className="mt-6 h-12 w-full" disabled>へやをつくる</Button>
-          <small className="mt-2 block text-center text-muted-foreground">ルーム作成機能を準備中です</small>
+          <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">
+            ホストになって、クイズをはじめよう。
+          </p>
+          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-name">
+            へやの名前
+          </label>
+          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+            <span aria-hidden="true">{roomIcons[roomIndex]}</span>
+            <input
+              className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
+              id="room-name"
+              maxLength={30}
+              value={roomName}
+              onChange={(event) => {
+                setRoomName(event.target.value);
+              }}
+            />
+            <button
+              className="text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
+              type="button"
+              onClick={shuffleRoom}
+              aria-label="へやの名前を再抽選"
+            >
+              ↻
+            </button>
+          </div>
+          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="host-name">
+            あなたの名前
+          </label>
+          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+            <span aria-hidden="true">{animalIcons[animalIndex]}</span>
+            <input
+              className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
+              id="host-name"
+              maxLength={30}
+              value={hostName}
+              onChange={(event) => {
+                setHostName(event.target.value);
+              }}
+            />
+            <button
+              className="text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
+              type="button"
+              onClick={shuffleHost}
+              aria-label="あなたの名前を再抽選"
+            >
+              ↻
+            </button>
+          </div>
+          <Button className="mt-6 h-12 w-full" disabled>
+            へやをつくる
+          </Button>
+          <small className="mt-2 block text-center text-muted-foreground">
+            ルーム作成機能を準備中です
+          </small>
         </article>
         <article className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
           <div className="grid size-13 place-items-center rounded-xl bg-secondary text-2xl">🔑</div>
           <h2 className="mt-5 mb-1 text-2xl font-semibold">へやにはいる</h2>
-          <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">教えてもらったコードで参加しよう。</p>
-          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-code">ルームコード</label>
-          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring"><input className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none" id="room-code" placeholder="コードを入力" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} /></div>
-          <Button className="mt-6 h-12 w-full" variant="outline" disabled>へやにはいる</Button>
-          <small className="mt-2 block text-center text-muted-foreground">入室機能を準備中です</small>
-          <div className="mt-8 flex gap-3 rounded-lg bg-muted p-4 text-sm leading-6 text-muted-foreground">👀 <span>参加するか、観戦するかは入室時に選べます。</span></div>
+          <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">
+            教えてもらったコードで参加しよう。
+          </p>
+          <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-code">
+            ルームコード
+          </label>
+          <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+            <input
+              className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
+              id="room-code"
+              placeholder="コードを入力"
+              autoComplete="off"
+              value={code}
+              onChange={(event) => {
+                setCode(event.target.value);
+              }}
+            />
+          </div>
+          <Button className="mt-6 h-12 w-full" variant="outline" disabled>
+            へやにはいる
+          </Button>
+          <small className="mt-2 block text-center text-muted-foreground">
+            入室機能を準備中です
+          </small>
+          <div className="mt-8 flex gap-3 rounded-lg bg-muted p-4 text-sm leading-6 text-muted-foreground">
+            👀 <span>参加するか、観戦するかは入室時に選べます。</span>
+          </div>
         </article>
       </section>
-      <footer className="py-12 text-center text-xs text-muted-foreground">ひらめきが集まる場所。</footer>
+      <footer className="py-12 text-center text-xs text-muted-foreground">
+        ひらめきが集まる場所。
+      </footer>
     </main>
   );
 }
