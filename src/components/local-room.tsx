@@ -169,10 +169,7 @@ export function LocalRoom({
       }
       if (payload.type === "room-closed") {
         roomClosed.current = true;
-        setConnected(false);
-        setRoom(null);
-        setMessage("ホストが部屋を閉じました。");
-        setErrorCode("ROOM_CLOSED");
+        onLeave();
         return;
       }
       if (payload.type === "state" && "room" in payload) {
@@ -253,7 +250,20 @@ export function LocalRoom({
       socket.current = null;
       connection.close();
     };
-  }, [code, memberId, token, roomName, roomIcon, name, icon, mode, resume, onJoined, attempt]);
+  }, [
+    code,
+    memberId,
+    token,
+    roomName,
+    roomIcon,
+    name,
+    icon,
+    mode,
+    resume,
+    onJoined,
+    onLeave,
+    attempt,
+  ]);
 
   function send(type: string, fields: Operation = {}) {
     if (socket.current?.readyState !== WebSocket.OPEN) {

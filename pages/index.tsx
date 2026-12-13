@@ -123,6 +123,15 @@ export default function HomePage() {
     window.history.replaceState(null, "", "/?code=" + encodeURIComponent(session.code));
   }, [session]);
 
+  const leaveRoom = useCallback(() => {
+    if (session) {
+      localStorage.removeItem("hayaoshi.room." + session.code);
+    }
+    setSession(null);
+    setInvited(false);
+    window.history.replaceState(null, "", "/");
+  }, [session]);
+
   function enterRoom(next: Session, reconnect: boolean) {
     setResume(reconnect);
     setSession({ ...next, token: next.token ?? crypto.randomUUID() });
@@ -162,11 +171,7 @@ export default function HomePage() {
           setResume(true);
           setSession({ ...session, mode: "spectator" });
         }}
-        onLeave={() => {
-          setSession(null);
-          setInvited(false);
-          window.history.replaceState(null, "", "/");
-        }}
+        onLeave={leaveRoom}
       />
     );
   }
