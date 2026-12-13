@@ -15,6 +15,9 @@ cd hayaoshi
 mise install
 mise exec -- bun install --frozen-lockfile
 mise exec -- bun x lefthook install
+if (-not (Test-Path .env)) {
+  [IO.File]::WriteAllText((Join-Path (Get-Location) '.env'), "AUTH_GITHUB_CLIENT_ID=local-placeholder`nAUTH_GITHUB_CLIENT_SECRET=local-placeholder`n", [Text.UTF8Encoding]::new($false))
+}
 mise exec -- bun run dev
 ```
 
