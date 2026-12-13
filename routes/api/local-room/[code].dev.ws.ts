@@ -173,6 +173,7 @@ export default defineRoom({
         if (
           room ||
           !event.name?.normalize("NFKC").trim() ||
+          event.name.normalize("NFKC").trim().length > 30 ||
           !event.icon ||
           !event.roomName?.trim() ||
           !event.roomIcon
