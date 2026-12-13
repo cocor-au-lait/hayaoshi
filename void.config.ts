@@ -2,6 +2,9 @@
 import { defineConfig } from "void/config";
 
 export default defineConfig({
+  cloudflare: {
+    r2_buckets: [{ binding: "QUIZ_IMAGES", bucket_name: "hayaoshi-quiz-images" }],
+  },
   routing: {
     typedRoutes: true,
   },

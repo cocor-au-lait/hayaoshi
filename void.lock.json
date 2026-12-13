@@ -1,6 +1,13 @@
 {
   "version": 1,
-  "source": {},
+  "source": {
+    "r2_buckets": [
+      {
+        "binding": "QUIZ_IMAGES",
+        "bucket_name": "hayaoshi-quiz-images"
+      }
+    ]
+  },
   "resolved": {
     "durable_objects": {
       "bindings": [
@@ -15,7 +22,13 @@
         "tag": "void-durable-quiz-room-v1",
         "new_sqlite_classes": ["QuizRoomDurableObject"]
       }
+    ],
+    "r2_buckets": [
+      {
+        "binding": "QUIZ_IMAGES",
+        "bucket_name": "hayaoshi-quiz-images"
+      }
     ]
   },
-  "text": "{\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"QUIZ_ROOM\",\n        \"class_name\": \"QuizRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-quiz-room-v1\",\n      \"new_sqlite_classes\": [\n        \"QuizRoomDurableObject\"\n      ]\n    }\n  ]\n}\n"
+  "text": "{\n  \"durable_objects\": {\n    \"bindings\": [\n      {\n        \"name\": \"QUIZ_ROOM\",\n        \"class_name\": \"QuizRoomDurableObject\"\n      }\n    ]\n  },\n  \"migrations\": [\n    {\n      \"tag\": \"void-durable-quiz-room-v1\",\n      \"new_sqlite_classes\": [\n        \"QuizRoomDurableObject\"\n      ]\n    }\n  ],\n  \"r2_buckets\": [\n    {\n      \"binding\": \"QUIZ_IMAGES\",\n      \"bucket_name\": \"hayaoshi-quiz-images\"\n    }\n  ]\n}\n"
 }

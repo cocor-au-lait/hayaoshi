@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { compressQuestionImage } from "@/lib/image-client";
 
 // サーバーから受け取る状態を検証してから画面に反映する。
 const roomSchema = z.object({
@@ -77,6 +78,10 @@ export function LocalRoom({
   const [attempt, setAttempt] = useState(0);
   const [connected, setConnected] = useState(false);
   const [question, setQuestion] = useState("");
+  const [kind, setKind] = useState<"text" | "image">("text");
+  const [imageData, setImageData] = useState("");
+  const [displayImage, setDisplayImage] = useState<{ id: string; data: string } | null>(null);
+  const requestedImage = useRef("");
   const [solution, setSolution] = useState("");
   const [answer, setAnswer] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -84,7 +89,13 @@ export function LocalRoom({
   const restoredQuestion = useRef<string | null>(null);
   const joined = useRef(false);
   const roomClosed = useRef(false);
-  const pendingQuestion = useRef<{ id: string; content: string; solution: string } | null>(null);
+  const pendingQuestion = useRef<{
+    id: string;
+    content: string;
+    solution: string;
+    kind: "text" | "image";
+    oldContent: string;
+  } | null>(null);
 
   useEffect(() => {
     const url = new URL(`/api/local-room/${encodeURIComponent(code)}`, window.location.href);
@@ -129,6 +140,17 @@ export function LocalRoom({
         setConnected(false);
         return;
       }
+      if (
+        payload.type === "image" &&
+        "questionId" in payload &&
+        "data" in payload &&
+        typeof payload.questionId === "string" &&
+        typeof payload.data === "string" &&
+        payload.data.startsWith("data:image/png;base64,")
+      ) {
+        setDisplayImage({ id: payload.questionId, data: payload.data });
+        return;
+      }
       if (payload.type === "room-closed") {
         roomClosed.current = true;
         setConnected(false);
@@ -147,7 +169,10 @@ export function LocalRoom({
             parsed.data.questions.some(
               (item) =>
                 item.id === pending.id &&
-                item.content === pending.content &&
+                item.kind === pending.kind &&
+                (pending.kind === "text"
+                  ? item.content === pending.content
+                  : !pending.content || item.content !== pending.oldContent) &&
                 item.solution === pending.solution,
             )
           ) {
@@ -155,6 +180,8 @@ export function LocalRoom({
             setEditingId(null);
             setQuestion("");
             setSolution("");
+            setImageData("");
+            setKind("text");
           }
           setConnected(true);
           if (!joined.current) {
@@ -163,6 +190,10 @@ export function LocalRoom({
           }
           joined.current = true;
           const current = parsed.data.question;
+          if (current?.kind === "image" && requestedImage.current !== current.content) {
+            requestedImage.current = current.content;
+            connection.send(JSON.stringify({ type: "image", memberId, questionId: current.id }));
+          }
           if (current && restoredQuestion.current !== current.id) {
             restoredQuestion.current = current.id;
             if (mode !== "create" || parsed.data.phase !== "preparing") {
@@ -369,7 +400,7 @@ export function LocalRoom({
                   {room.questions.map((item, index) => (
                     <li className="rounded-md border p-3" key={item.id}>
                       <p className="whitespace-pre-wrap">
-                        {index + 1} 問目　{item.content}
+                        {index + 1} 問目　{item.kind === "image" ? "画像の問題" : item.content}
                       </p>
                       <div className="mt-2 flex gap-2">
                         <Button
@@ -377,7 +408,12 @@ export function LocalRoom({
                           variant="outline"
                           onClick={() => {
                             setEditingId(item.id);
-                            setQuestion(item.content);
+                            setKind(item.kind);
+                            setImageData("");
+                            if (item.kind === "image") {
+                              send("image", { questionId: item.id });
+                            }
+                            setQuestion(item.kind === "text" ? item.content : "");
                             setSolution(item.solution);
                           }}
                         >
@@ -403,15 +439,66 @@ export function LocalRoom({
                 </ol>
                 <h3 className="font-semibold">{editingId ? "問題を編集" : "問題を追加"}</h3>
                 <label className="block">
-                  問題文
-                  <textarea
+                  問題の形式
+                  <select
                     className={field}
-                    value={question}
-                    onChange={(e) => {
-                      setQuestion(e.target.value);
+                    value={kind}
+                    onChange={(event) => {
+                      setKind(event.target.value === "image" ? "image" : "text");
+                      setImageData("");
                     }}
-                  />
+                  >
+                    <option value="text">文字</option>
+                    <option value="image">画像</option>
+                  </select>
                 </label>
+                {kind === "image" ? (
+                  <div className="space-y-2">
+                    <label className="block">
+                      画像
+                      <input
+                        className={field}
+                        type="file"
+                        accept="image/png"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) {
+                            return;
+                          }
+                          void compressQuestionImage(file)
+                            .then(setImageData)
+                            .catch((error: unknown) => {
+                              setMessage(
+                                error instanceof Error
+                                  ? error.message
+                                  : "画像を読み取れませんでした。",
+                              );
+                              setErrorCode("ERROR");
+                            });
+                        }}
+                      />
+                    </label>
+                    {(imageData ||
+                      (editingId && displayImage?.id === editingId && displayImage.data)) && (
+                      <img
+                        className="max-h-72 max-w-full rounded-md object-contain"
+                        src={imageData || displayImage?.data}
+                        alt="問題画像のプレビュー"
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <label className="block">
+                    問題文
+                    <textarea
+                      className={field}
+                      value={question}
+                      onChange={(e) => {
+                        setQuestion(e.target.value);
+                      }}
+                    />
+                  </label>
+                )}
                 <label className="block">
                   正答
                   <textarea
@@ -424,14 +511,26 @@ export function LocalRoom({
                 </label>
                 <Button
                   disabled={
-                    !question.trim() ||
+                    (kind === "text" ? !question.trim() : !imageData && !editingId) ||
                     !solution.trim() ||
                     (!editingId && room.totalQuestions >= 20)
                   }
                   onClick={() => {
                     const id = editingId ?? crypto.randomUUID();
-                    pendingQuestion.current = { id, content: question, solution };
-                    send("prepare", { questionId: id, text: question, solution });
+                    pendingQuestion.current = {
+                      id,
+                      content: kind === "image" ? imageData : question,
+                      solution,
+                      kind,
+                      oldContent: room.questions.find((item) => item.id === id)?.content ?? "",
+                    };
+                    send("prepare", {
+                      questionId: id,
+                      text: question,
+                      solution,
+                      kind,
+                      imageData,
+                    });
                   }}
                 >
                   {editingId ? "変更を保存" : "問題を追加"}
@@ -447,9 +546,21 @@ export function LocalRoom({
                 </Button>
               </div>
             )}
-            {current && room.phase !== "preparing" && (
-              <p className="whitespace-pre-wrap text-xl">{current.content}</p>
-            )}
+            {current &&
+              room.phase !== "preparing" &&
+              (current.kind === "image" ? (
+                displayImage?.id === current.id ? (
+                  <img
+                    className="max-h-[70vh] max-w-full object-contain"
+                    src={displayImage.data}
+                    alt="問題画像"
+                  />
+                ) : (
+                  <p>画像を読み込み中...</p>
+                )
+              ) : (
+                <p className="whitespace-pre-wrap text-xl">{current.content}</p>
+              ))}
             {current?.solution && room.phase === "revealed" && (
               <p className="whitespace-pre-wrap rounded-md bg-muted p-3">
                 正答　{current.solution}

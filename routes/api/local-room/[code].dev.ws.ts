@@ -15,12 +15,14 @@ import {
   writeAnswer,
 } from "../../../src/lib/game";
 import type { Member, Room } from "../../../src/lib/game";
+import { decodeQuestionImage } from "../../../src/lib/question-image";
 
 const ClientMessage = z.object({
   type: z.enum([
     "create",
     "join",
     "prepare",
+    "image",
     "remove",
     "start",
     "buzz",
@@ -39,6 +41,8 @@ const ClientMessage = z.object({
   questionId: z.string().max(80).optional(),
   text: z.string().max(1000).optional(),
   solution: z.string().max(1000).optional(),
+  kind: z.enum(["text", "image"]).optional(),
+  imageData: z.string().max(2_800_000).optional(),
   correct: z.boolean().optional(),
 });
 
@@ -55,7 +59,9 @@ const errorMessages = {
   "Host permission required": "この操作はホストだけが行えます。",
   "Player permission required": "早押しは参戦者だけが行えます。",
   "Question is no longer active": "問題の状態が変わりました。画面を確認してから操作してください。",
-  "Invalid question": "問題文と正答を入力してください。",
+  "Invalid question": "問題文または画像と正答を入力してください。",
+  "Invalid image": "画像を読み取れません。2 MiB 以下の PNG 画像を選び直してください。",
+  "Image unavailable": "画像を取得できません。ルームの状態を確認してください。",
   "Too many questions": "問題は 20 問まで登録できます。",
   "Cannot edit questions": "ゲーム開始後は問題を変更できません。",
   "Question not found": "問題が見つかりません。画面を確認してください。",
@@ -72,8 +78,12 @@ const errorMessages = {
 const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), room: z.unknown(), memberId: z.string() }),
   z.object({ type: z.literal("room-closed") }),
+  z.object({ type: z.literal("image"), questionId: z.string(), data: z.string() }),
   z.object({ type: z.literal("error"), message: z.string(), code: z.string().optional() }),
 ]);
+
+// R2 への待機中も同じ部屋の状態更新が重ならないよう、イベントを到着順に処理する。
+const roomQueues = new Map<string, Promise<undefined>>();
 
 // 開発環境専用ルートであり、本番向けの認証やルーム管理は実装していない。
 export default defineRoom({
@@ -107,7 +117,24 @@ export default defineRoom({
     );
   },
   async onMessage(ctx, event) {
+    const roomId = ctx.id;
+    const previous = roomQueues.get(roomId) ?? Promise.resolve(undefined);
+    const { promise: completion, resolve: release } = Promise.withResolvers<undefined>();
+    const tail = previous.then(() => completion);
+    roomQueues.set(roomId, tail);
+    await previous;
+    let rollbackImage: string | undefined;
+    let previousImage: string | undefined;
     try {
+      const pendingDeletes = await ctx.storage.get<Array<string>>("imageCleanup");
+      if (pendingDeletes?.length) {
+        try {
+          await ctx.env.QUIZ_IMAGES.delete(pendingDeletes);
+          await ctx.storage.delete("imageCleanup");
+        } catch {
+          // 後続の操作で削除を再試行する。
+        }
+      }
       let room = await ctx.storage.get<Room>("room");
       const connectionMember = z.object({ memberId: z.string() }).safeParse(ctx.connection.state);
       if (event.type === "create") {
@@ -173,6 +200,14 @@ export default defineRoom({
             throw new Error("Host permission required");
           }
           // 閉鎖を先に保存し、通知後の入室や操作で部屋を再利用できないようにする。
+          const images = (room.questions ?? (room.question ? [room.question] : []))
+            .filter((question) => question.kind === "image")
+            .map((question) => question.content);
+          const pending = (await ctx.storage.get<Array<string>>("imageCleanup")) ?? [];
+          if (images.length || pending.length) {
+            await ctx.env.QUIZ_IMAGES.delete([...images, ...pending]);
+            await ctx.storage.delete("imageCleanup");
+          }
           await ctx.storage.delete("room");
           await ctx.room.broadcast({ type: "room-closed" });
           for (const connection of ctx.room.getConnections()) {
@@ -182,15 +217,78 @@ export default defineRoom({
         }
         const questionId = event.questionId ?? "";
         switch (event.type) {
-          case "prepare":
+          case "prepare": {
+            const existing = room.questions?.find((item) => item.id === questionId);
+            const kind = event.kind ?? "text";
+            let content = event.text ?? "";
+            if (kind === "image") {
+              if (room.hostId !== event.memberId) {
+                throw new Error("Host permission required");
+              }
+              if (event.imageData) {
+                const bytes = decodeQuestionImage(event.imageData);
+                content = "local/" + crypto.randomUUID() + ".png";
+                prepareQuestion(room, event.memberId, {
+                  id: questionId,
+                  kind,
+                  content,
+                  solution: event.solution ?? "",
+                });
+                rollbackImage = content;
+                await ctx.env.QUIZ_IMAGES.put(content, bytes, {
+                  httpMetadata: { contentType: "image/png" },
+                });
+              } else if (existing?.kind === "image") {
+                content = existing.content;
+              } else {
+                throw new Error("Invalid image");
+              }
+            }
             prepareQuestion(room, event.memberId, {
               id: questionId,
-              kind: "text",
-              content: event.text ?? "",
+              kind,
+              content,
               solution: event.solution ?? "",
             });
+            if (existing?.kind === "image" && existing.content !== content) {
+              previousImage = existing.content;
+            }
             break;
+          }
+          case "image": {
+            const current =
+              room.questions?.find((item) => item.id === questionId) ??
+              (room.question?.id === questionId ? room.question : undefined);
+            if (
+              !current ||
+              current.kind !== "image" ||
+              (room.hostId !== event.memberId &&
+                (room.phase === "preparing" ||
+                  room.phase === "finished" ||
+                  room.question?.id !== questionId))
+            ) {
+              throw new Error("Image unavailable");
+            }
+            const object = await ctx.env.QUIZ_IMAGES.get(current.content);
+            if (!object) {
+              throw new Error("Image unavailable");
+            }
+            const bytes = new Uint8Array(await object.arrayBuffer());
+            let binary = "";
+            for (const byte of bytes) {
+              binary += String.fromCharCode(byte);
+            }
+            await ctx.connection.send({
+              type: "image",
+              questionId,
+              data: "data:image/png;base64," + btoa(binary),
+            });
+            return;
+          }
           case "remove":
+            previousImage = room.questions?.find(
+              (item) => item.id === questionId && item.kind === "image",
+            )?.content;
             removeQuestion(room, event.memberId, questionId);
             break;
           case "start":
@@ -220,7 +318,15 @@ export default defineRoom({
         }
       }
       // 更新を保存してから、各メンバーに公開可能な状態を個別に送る。
-      await ctx.storage.put("room", room);
+      // 古い画像の削除予定と問題の更新を同時に保存し、削除失敗時に再試行する。
+      await ctx.storage.transaction(async (transaction) => {
+        await transaction.put("room", room);
+        if (previousImage) {
+          const pending = (await transaction.get<Array<string>>("imageCleanup")) ?? [];
+          await transaction.put("imageCleanup", [...pending, previousImage]);
+        }
+      });
+      rollbackImage = undefined;
       for (const connection of ctx.room.getConnections()) {
         const parsedState = z.object({ memberId: z.string() }).safeParse(connection.state);
         const state = parsedState.success ? parsedState.data : undefined;
@@ -233,6 +339,14 @@ export default defineRoom({
         }
       }
     } catch (error) {
+      if (rollbackImage) {
+        try {
+          await ctx.env.QUIZ_IMAGES.delete(rollbackImage);
+        } catch {
+          const pending = (await ctx.storage.get<Array<string>>("imageCleanup")) ?? [];
+          await ctx.storage.put("imageCleanup", [...pending, rollbackImage]);
+        }
+      }
       await ctx.connection.send({
         type: "error",
         message:
@@ -241,6 +355,11 @@ export default defineRoom({
               "操作に失敗しました。入力やルームの状態を確認して、もう一度お試しください。")
             : "操作に失敗しました。もう一度お試しください。",
       });
+    } finally {
+      release(undefined);
+      if (roomQueues.get(roomId) === tail) {
+        roomQueues.delete(roomId);
+      }
     }
   },
 });
