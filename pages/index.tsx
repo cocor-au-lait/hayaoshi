@@ -12,6 +12,7 @@ const profileSchema = z.object({
 const sessionSchema = profileSchema.extend({
   code: z.string().min(1).max(80),
   memberId: z.string().min(1),
+  token: z.string().min(32).optional(),
   mode: z.enum(["create", "player", "spectator"]),
 });
 type Session = z.infer<typeof sessionSchema>;
@@ -74,10 +75,15 @@ export default function HomePage() {
             const profile = readStored("hayaoshi.profile", profileSchema);
             if (previous && previous.code === inviteCode) {
               setResume(true);
-              setSession(previous);
+              setSession({ ...previous, token: previous.token ?? crypto.randomUUID() });
             } else if (profile) {
               setResume(true);
-              setSession({ ...profile, code: inviteCode, memberId: crypto.randomUUID() });
+              setSession({
+                ...profile,
+                code: inviteCode,
+                memberId: crypto.randomUUID(),
+                token: crypto.randomUUID(),
+              });
             }
           }
         } catch {
@@ -116,7 +122,7 @@ export default function HomePage() {
 
   function enterRoom(next: Session, reconnect: boolean) {
     setResume(reconnect);
-    setSession(next);
+    setSession({ ...next, token: next.token ?? crypto.randomUUID() });
   }
   function shuffleRoom() {
     const index = randomIndex(roomNames.length);
@@ -135,6 +141,7 @@ export default function HomePage() {
       <LocalRoom
         code={session.code}
         memberId={session.memberId}
+        token={session.token ?? ""}
         name={session.name}
         icon={session.icon}
         mode={session.mode}

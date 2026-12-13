@@ -34,7 +34,12 @@ const ClientMessage = z.object({
     "finish",
     "delete-room",
   ]),
-  memberId: z.string().min(1).max(80),
+  memberId: z
+    .string()
+    .min(1)
+    .max(80)
+    .regex(/^[a-zA-Z0-9-]+$/),
+  token: z.string().min(32).max(128).optional(),
   name: z.string().max(30).optional(),
   icon: z.string().max(20).optional(),
   role: z.enum(["player", "spectator"]).optional(),
@@ -52,6 +57,7 @@ const errorMessages = {
   ルームに入室できません:
     "ルームが見つからないか、参加情報が不足しています。コードと名前を確認してください。",
   ルームに入室してください: "接続を確認できませんでした。再接続してください。",
+  "Invalid session": "参加情報を確認できませんでした。名前を設定し直してください。",
   "Invalid member": "名前またはアイコンを確認してください。ルームが満員の場合は入室できません。",
   "Member name or icon is already in use":
     "名前またはアイコンが使われています。別のものを選んでください。",
@@ -125,6 +131,7 @@ export default defineRoom({
     await previous;
     let rollbackImage: string | undefined;
     let previousImage: string | undefined;
+    let pendingToken: { key: string; hash: string } | undefined;
     try {
       const pendingDeletes = await ctx.storage.get<Array<string>>("imageCleanup");
       if (pendingDeletes?.length) {
@@ -137,6 +144,24 @@ export default defineRoom({
       }
       let room = await ctx.storage.get<Room>("room");
       const connectionMember = z.object({ memberId: z.string() }).safeParse(ctx.connection.state);
+      if (event.type === "create" || event.type === "join") {
+        if (!event.token) {
+          throw new Error("Invalid session");
+        }
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(event.token));
+        const hash = Array.from(new Uint8Array(digest), (value) =>
+          value.toString(16).padStart(2, "0"),
+        ).join("");
+        const key = "token:" + event.memberId;
+        const stored = await ctx.storage.get<string>(key);
+        if (stored && stored !== hash) {
+          throw new Error("Invalid session");
+        }
+        // 既存のローカルルームも再入室できるよう、未登録の参加情報を初回に保存する。
+        if (!stored) {
+          pendingToken = { key, hash };
+        }
+      }
       if (event.type === "create") {
         if (room || !event.name || !event.icon) {
           throw new Error("このルームは作成できません");
@@ -208,7 +233,7 @@ export default defineRoom({
             await ctx.env.QUIZ_IMAGES.delete([...images, ...pending]);
             await ctx.storage.delete("imageCleanup");
           }
-          await ctx.storage.delete("room");
+          await ctx.storage.deleteAll();
           await ctx.room.broadcast({ type: "room-closed" });
           for (const connection of ctx.room.getConnections()) {
             connection.close(1000, "Room closed");
@@ -321,6 +346,9 @@ export default defineRoom({
       // 古い画像の削除予定と問題の更新を同時に保存し、削除失敗時に再試行する。
       await ctx.storage.transaction(async (transaction) => {
         await transaction.put("room", room);
+        if (pendingToken) {
+          await transaction.put(pendingToken.key, pendingToken.hash);
+        }
         if (previousImage) {
           const pending = (await transaction.get<Array<string>>("imageCleanup")) ?? [];
           await transaction.put("imageCleanup", [...pending, previousImage]);

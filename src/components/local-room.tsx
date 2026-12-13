@@ -50,6 +50,7 @@ type Operation = Record<string, string | boolean>;
 interface Props {
   code: string;
   memberId: string;
+  token: string;
   name: string;
   icon: string;
   mode: "create" | "player" | "spectator";
@@ -63,6 +64,7 @@ interface Props {
 export function LocalRoom({
   code,
   memberId,
+  token,
   name,
   icon,
   mode,
@@ -117,6 +119,7 @@ export function LocalRoom({
         JSON.stringify({
           type: mode === "create" && !resume && !joined.current ? "create" : "join",
           memberId,
+          token,
           name,
           icon,
           role: mode === "create" ? "player" : mode,
@@ -232,7 +235,7 @@ export function LocalRoom({
       socket.current = null;
       connection.close();
     };
-  }, [code, memberId, name, icon, mode, resume, onJoined, attempt]);
+  }, [code, memberId, token, name, icon, mode, resume, onJoined, attempt]);
 
   function send(type: string, fields: Operation = {}) {
     if (socket.current?.readyState !== WebSocket.OPEN) {
