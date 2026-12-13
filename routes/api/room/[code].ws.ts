@@ -215,8 +215,15 @@ export default defineRoom({
     },
   },
   async onRequest(ctx) {
-    if (ctx.request.method !== "GET" || !/^[A-F0-9]{12}$/.test(ctx.params["code"] ?? "")) {
-      return new Response("Forbidden", { status: 403 });
+    if (ctx.request.method !== "GET") {
+      return new Response("Method not allowed", { status: 405 });
+    }
+    // 形式が不正な招待コードも存在しない部屋として扱い、接続エラーと区別する。
+    if (!/^[A-F0-9]{12}$/.test(ctx.params["code"] ?? "")) {
+      return Response.json(
+        { exists: false },
+        { status: 404, headers: { "Cache-Control": "no-store" } },
+      );
     }
     const room = await ctx.storage.get<Room>("room");
     const expiresAt = (await ctx.storage.get<number>("expiresAt")) ?? 0;
