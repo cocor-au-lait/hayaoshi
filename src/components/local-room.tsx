@@ -321,7 +321,10 @@ export function LocalRoom({
           <h1 className="text-2xl font-bold">
             {room ? room.icon + " " + room.name : "クイズのへや"}
           </h1>
-          <p className="text-muted-foreground">コード {code} · ローカル開発用</p>
+          <p className="text-muted-foreground">
+            コード {code}
+            {import.meta.env.DEV ? " · ローカル開発用" : ""}
+          </p>
         </div>
         <Button
           variant="outline"

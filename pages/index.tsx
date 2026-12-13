@@ -3,12 +3,13 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { LocalRoom } from "@/components/local-room";
 import { HostAuth } from "@/components/host-auth";
-import { animals } from "@/lib/avatars";
+import { EmojiPicker, loadEmojis } from "@/components/emoji-picker";
+import type { EmojiOption } from "@/components/emoji-picker";
 import "./style.css";
 
 const profileSchema = z.object({
   name: z.string().trim().min(1).max(30),
-  icon: z.string().min(1),
+  icon: z.string().min(1).max(128),
   mode: z.enum(["player", "spectator"]),
 });
 const sessionSchema = profileSchema.extend({
@@ -16,7 +17,7 @@ const sessionSchema = profileSchema.extend({
   memberId: z.string().min(1),
   token: z.string().min(32).optional(),
   roomName: z.string().max(30).optional(),
-  roomIcon: z.string().max(20).optional(),
+  roomIcon: z.string().max(128).optional(),
   mode: z.enum(["create", "player", "spectator"]),
 });
 type Session = z.infer<typeof sessionSchema>;
@@ -33,20 +34,13 @@ function readStored<T>(key: string, schema: z.ZodType<T>) {
     return undefined;
   }
 }
-const roomNames = ["ぷりん", "だんご", "かすてら", "まかろん"];
-const animalNames = animals.map((animal) => animal.name);
-const roomIcons = ["🍮", "🍡", "🍰", "🍪"];
-const animalIcons = animals.map((animal) => animal.icon);
-
-function randomIndex(length: number) {
-  return Math.floor(Math.random() * length);
-}
-
 export default function HomePage() {
-  const [roomIndex, setRoomIndex] = useState(0);
-  const [animalIndex, setAnimalIndex] = useState(0);
-  const [roomName, setRoomName] = useState(() => roomNames[roomIndex]);
-  const [hostName, setHostName] = useState<string>(() => animalNames[animalIndex] ?? "");
+  const [roomName, setRoomName] = useState("");
+  const [hostName, setHostName] = useState("");
+  const [emojis, setEmojis] = useState<Array<EmojiOption>>([]);
+  const [emojiError, setEmojiError] = useState(false);
+  const [roomIcon, setRoomIcon] = useState("");
+  const [hostIcon, setHostIcon] = useState("");
   const [code, setCode] = useState("");
   const [mode, setMode] = useState<"player" | "spectator">("player");
   const [session, setSession] = useState<Session | null>(null);
@@ -61,12 +55,34 @@ export default function HomePage() {
 
   // 名前入力や自動入室の前に、招待先のルームが存在するか確認する。
   useEffect(() => {
+    let active = true;
+    void loadEmojis()
+      .then((options) => {
+        if (!active) {
+          return;
+        }
+        if (options.length === 0) {
+          throw new Error("絵文字がありません");
+        }
+        setEmojis(options);
+        setRoomIcon(options[Math.floor(Math.random() * options.length)]?.value ?? "");
+        setHostIcon(options[Math.floor(Math.random() * options.length)]?.value ?? "");
+      })
+      .catch(() => {
+        if (active) {
+          setEmojiError(true);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
     const controller = new AbortController();
     async function initialize() {
       const rawInviteCode = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
       const inviteCode = import.meta.env.DEV ? rawInviteCode : rawInviteCode.toUpperCase();
-      shuffleRoom();
-      shuffleHost();
+
       if (inviteCode) {
         setCode(inviteCode);
         setInvited(true);
@@ -148,12 +164,12 @@ export default function HomePage() {
   }
   async function createRoom() {
     const next = {
-      roomName: roomName ?? "",
-      roomIcon: roomIcons[roomIndex] ?? "🍮",
+      roomName,
+      roomIcon,
       memberId: crypto.randomUUID(),
       token: crypto.randomUUID(),
       name: hostName,
-      icon: animalIcons[animalIndex] ?? "🦊",
+      icon: hostIcon,
     };
     if (import.meta.env.DEV) {
       enterRoom(
@@ -207,18 +223,6 @@ export default function HomePage() {
     }
   }
 
-  function shuffleRoom() {
-    const index = randomIndex(roomNames.length);
-    setRoomIndex(index);
-    setRoomName(roomNames[index]);
-  }
-
-  function shuffleHost() {
-    const index = randomIndex(animalNames.length);
-    setAnimalIndex(index);
-    setHostName(animalNames[index] ?? "");
-  }
-
   if (session) {
     return (
       <LocalRoom
@@ -235,6 +239,7 @@ export default function HomePage() {
         onBack={() => {
           setCode(session.code);
           setHostName(session.name);
+          setHostIcon(session.icon);
           setInvited(true);
           setSession(null);
         }}
@@ -274,6 +279,13 @@ export default function HomePage() {
   if (invited) {
     return (
       <main className="mx-auto max-w-md space-y-5 p-6">
+        {!emojis.length && (
+          <p role="status">
+            {emojiError
+              ? "絵文字を読み込めませんでした。再読み込みしてください。"
+              : "絵文字を読み込み中..."}
+          </p>
+        )}
         <h1 className="text-2xl font-bold">ルームに参加</h1>
         <p>コード {code}</p>
         <label className="block">
@@ -287,22 +299,7 @@ export default function HomePage() {
             }}
           />
         </label>
-        <label className="block">
-          アイコン
-          <select
-            className="mt-2 w-full rounded-md border border-input p-3"
-            value={animalIndex}
-            onChange={(event) => {
-              setAnimalIndex(Number(event.target.value));
-            }}
-          >
-            {animalIcons.map((icon, index) => (
-              <option key={icon} value={index}>
-                {icon} {animalNames[index]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <EmojiPicker emojis={emojis} label="アイコン" value={hostIcon} onChange={setHostIcon} />
         <label className="block">
           参加方法
           <select
@@ -317,7 +314,7 @@ export default function HomePage() {
           </select>
         </label>
         <Button
-          disabled={!hostName.trim()}
+          disabled={!emojis.length || !hostIcon || !hostName.trim()}
           onClick={() => {
             enterRoom(
               {
@@ -325,7 +322,7 @@ export default function HomePage() {
                 memberId: crypto.randomUUID(),
                 mode,
                 name: hostName,
-                icon: animalIcons[animalIndex] ?? "🦊",
+                icon: hostIcon,
               },
               true,
             );
@@ -370,6 +367,13 @@ export default function HomePage() {
           <span>🎉</span>
         </div>
       </section>
+      {!emojis.length && (
+        <p role="status">
+          {emojiError
+            ? "絵文字を読み込めませんでした。再読み込みしてください。"
+            : "絵文字を読み込み中..."}
+        </p>
+      )}
       <section className="grid gap-6 md:grid-cols-2" aria-label="ルームの操作">
         <article className="rounded-xl border bg-card p-6 text-card-foreground shadow-sm sm:p-8">
           <div className="grid size-13 place-items-center rounded-xl bg-secondary text-2xl">✨</div>
@@ -382,55 +386,54 @@ export default function HomePage() {
             へやの名前
           </label>
           <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
-            <span aria-hidden="true">{roomIcons[roomIndex]}</span>
+            <EmojiPicker
+              emojis={emojis}
+              label="部屋のアイコン"
+              value={roomIcon}
+              onChange={setRoomIcon}
+            />
             <input
               className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
               id="room-name"
+              required
               maxLength={30}
               value={roomName}
               onChange={(event) => {
                 setRoomName(event.target.value);
               }}
             />
-            <button
-              className="cursor-pointer text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
-              type="button"
-              onClick={shuffleRoom}
-              aria-label="へやの名前を再抽選"
-            >
-              ↻
-            </button>
           </div>
           <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="host-name">
             あなたの名前
           </label>
           <div className="flex h-12 items-center gap-3 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
-            <span aria-hidden="true">{animalIcons[animalIndex]}</span>
+            <EmojiPicker
+              emojis={emojis}
+              label="あなたのアイコン"
+              value={hostIcon}
+              onChange={setHostIcon}
+            />
             <input
               className="min-w-0 w-full border-0 bg-transparent text-foreground outline-none"
               id="host-name"
+              required
               maxLength={30}
               value={hostName}
               onChange={(event) => {
                 setHostName(event.target.value);
               }}
             />
-            <button
-              className="cursor-pointer text-xl text-primary focus-visible:outline-2 focus-visible:outline-ring"
-              type="button"
-              onClick={shuffleHost}
-              aria-label="あなたの名前を再抽選"
-            >
-              ↻
-            </button>
           </div>
           <Button
             className="mt-6 h-12 w-full"
             disabled={
               (!import.meta.env.DEV && !hostAllowed) ||
               creating ||
+              !emojis.length ||
+              !roomIcon ||
+              !hostIcon ||
               !hostName.trim() ||
-              !roomName?.trim()
+              !roomName.trim()
             }
             onClick={() => void createRoom()}
           >
@@ -495,7 +498,7 @@ export default function HomePage() {
           <Button
             className="mt-6 h-12 w-full"
             variant="outline"
-            disabled={!code.trim() || !hostName.trim()}
+            disabled={!emojis.length || !hostIcon || !code.trim() || !hostName.trim()}
             onClick={() => {
               enterRoom(
                 {
@@ -503,7 +506,7 @@ export default function HomePage() {
                   memberId: crypto.randomUUID(),
                   mode,
                   name: hostName,
-                  icon: animalIcons[animalIndex] ?? "🦊",
+                  icon: hostIcon,
                 },
                 true,
               );
