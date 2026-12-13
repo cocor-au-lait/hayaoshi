@@ -118,6 +118,16 @@ export default function HomePage() {
         mode={session.mode}
         resume={resume}
         onJoined={saveSession}
+        onBack={() => {
+          setCode(session.code);
+          setHostName(session.name);
+          setInvited(true);
+          setSession(null);
+        }}
+        onSpectate={() => {
+          setResume(true);
+          setSession({ ...session, mode: "spectator" });
+        }}
         onLeave={() => {
           setSession(null);
           setInvited(false);

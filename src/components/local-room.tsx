@@ -43,12 +43,26 @@ interface Props {
   mode: "create" | "player" | "spectator";
   resume: boolean;
   onJoined: () => void;
+  onSpectate: () => void;
+  onBack: () => void;
   onLeave: () => void;
 }
 
-export function LocalRoom({ code, memberId, name, icon, mode, resume, onJoined, onLeave }: Props) {
+export function LocalRoom({
+  code,
+  memberId,
+  name,
+  icon,
+  mode,
+  resume,
+  onJoined,
+  onSpectate,
+  onBack,
+  onLeave,
+}: Props) {
   const [room, setRoom] = useState<RoomView | null>(null);
   const [message, setMessage] = useState("");
+  const [errorCode, setErrorCode] = useState("");
   const [question, setQuestion] = useState("");
   const [solution, setSolution] = useState("");
   const [answer, setAnswer] = useState("");
@@ -81,6 +95,8 @@ export function LocalRoom({ code, memberId, name, icon, mode, resume, onJoined, 
         const parsed = roomSchema.safeParse(payload.room);
         if (parsed.success) {
           setRoom(parsed.data);
+          setMessage("");
+          setErrorCode("");
           const current = parsed.data.question;
           if (current && restoredQuestion.current !== current.id) {
             restoredQuestion.current = current.id;
@@ -96,14 +112,20 @@ export function LocalRoom({ code, memberId, name, icon, mode, resume, onJoined, 
       }
       if (payload.type === "error" && "message" in payload) {
         setMessage(String(payload.message));
+        setErrorCode(
+          "code" in payload && typeof payload.code === "string" ? payload.code : "ERROR",
+        );
       }
     });
     connection.addEventListener("close", () => {
-      setMessage("接続が切れました。");
+      if (socket.current === connection) {
+        setMessage("接続が切れました。");
+        setErrorCode("DISCONNECTED");
+      }
     });
     return () => {
-      connection.close();
       socket.current = null;
+      connection.close();
     };
   }, [code, memberId, name, icon, mode, resume, onJoined]);
 
@@ -170,7 +192,19 @@ export function LocalRoom({ code, memberId, name, icon, mode, resume, onJoined, 
         </p>
       )}
       {!room ? (
-        <p>接続中...</p>
+        message ? (
+          <div className="space-y-3">
+            <p>ルームに参加できませんでした。</p>
+            {errorCode === "GAME_STARTED" && (
+              <Button onClick={onSpectate}>観戦で参加する</Button>
+            )}{" "}
+            <Button variant="outline" onClick={onBack}>
+              戻る
+            </Button>
+          </div>
+        ) : (
+          <p>接続中...</p>
+        )
       ) : (
         <>
           <section className="rounded-xl border p-5">

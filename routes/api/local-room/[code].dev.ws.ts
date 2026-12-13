@@ -42,7 +42,7 @@ const ClientMessage = z.object({
 
 const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("state"), room: z.unknown(), memberId: z.string() }),
-  z.object({ type: z.literal("error"), message: z.string() }),
+  z.object({ type: z.literal("error"), message: z.string(), code: z.string().optional() }),
 ]);
 
 // 開発環境専用ルートであり、本番向けの認証やルーム管理は実装していない。
@@ -89,6 +89,14 @@ export default defineRoom({
           throw new Error("ルームに入室できません");
         }
         const existing = room.members.find((member) => member.id === event.memberId);
+        if (!existing && room.started && event.role === "player") {
+          await ctx.connection.send({
+            type: "error",
+            code: "GAME_STARTED",
+            message: "ゲーム開始後は観戦で参加できます。",
+          });
+          return;
+        }
         if (!existing) {
           addMember(room, {
             id: event.memberId,
