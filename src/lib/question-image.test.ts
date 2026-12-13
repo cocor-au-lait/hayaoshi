@@ -16,6 +16,12 @@ describe("問題画像の検証", () => {
     ).toThrow();
   });
 
+  test("途中で切れた PNG を拒否する", () => {
+    const bytes = decodeQuestionImage(png);
+    const truncated = "data:image/png;base64," + btoa(String.fromCharCode(...bytes.slice(0, -12)));
+    expect(() => decodeQuestionImage(truncated)).toThrow();
+  });
+
   test("寸法が上限を超える PNG を拒否する", () => {
     const bytes = decodeQuestionImage(png);
     new DataView(bytes.buffer).setUint32(16, 1921);

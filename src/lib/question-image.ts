@@ -30,5 +30,26 @@ export function decodeQuestionImage(dataUrl: string): Uint8Array {
   if (!width || !height || width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
     throw new Error("Invalid image");
   }
-  return bytes;
+  // IDAT と IEND を走査し、途中で切れたファイルや余分な末尾を拒否する。
+  let offset = 8;
+  let hasImageData = false;
+  while (offset + 12 <= bytes.length) {
+    const size = header.getUint32(offset);
+    const type = header.getUint32(offset + 4);
+    const next = offset + 12 + size;
+    if (next > bytes.length) {
+      throw new Error("Invalid image");
+    }
+    if (type === 0x49_44_41_54) {
+      hasImageData = true;
+    }
+    if (type === 0x49_45_4e_44) {
+      if (size !== 0 || !hasImageData || next !== bytes.length) {
+        throw new Error("Invalid image");
+      }
+      return bytes;
+    }
+    offset = next;
+  }
+  throw new Error("Invalid image");
 }
