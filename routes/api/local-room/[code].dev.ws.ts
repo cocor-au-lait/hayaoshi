@@ -45,9 +45,11 @@ const ServerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);
 
+// 開発環境専用ルートであり、本番向けの認証やルーム管理は実装していない。
 export default defineRoom({
   messages: { client: ClientMessage, server: ServerMessage },
   onBeforeConnect(ctx) {
+    // ローカルの同一オリジンからの接続だけを受け付ける。
     const origin = ctx.request.headers.get("origin");
     const url = new URL(ctx.request.url);
     if (
@@ -147,6 +149,7 @@ export default defineRoom({
             break;
         }
       }
+      // 更新を保存してから、各メンバーに公開可能な状態を個別に送る。
       await ctx.storage.put("room", room);
       for (const connection of ctx.room.getConnections()) {
         const parsedState = z.object({ memberId: z.string() }).safeParse(connection.state);

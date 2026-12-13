@@ -33,6 +33,7 @@ export interface Room {
 }
 
 export function addMember(room: Room, member: Member): void {
+  // 表記の揺れを正規化してから、同じルーム内の名前を照合する。
   const normalizedName = member.name.normalize("NFKC").trim();
   if (!normalizedName || normalizedName.length > 30 || !member.icon) {
     throw new Error("Invalid member");
@@ -40,6 +41,7 @@ export function addMember(room: Room, member: Member): void {
   if (member.role === "host" || member.score !== 0 || room.members.length >= 31) {
     throw new Error("Invalid member");
   }
+  // 最初の出題後は参戦枠を固定し、観戦での入室を許可する。
   if (room.started && member.role === "player") {
     throw new Error("The game has already started");
   }
@@ -100,6 +102,7 @@ export function buzz(room: Room, memberId: string, questionId: string): number {
   if (!room.members.some((member) => member.id === memberId && member.role === "player")) {
     throw new Error("Player permission required");
   }
+  // 回答配列の順序を受付順位とし、同じ押下の再送は既存順位を返す。
   const existing = question.answers.findIndex((answer) => answer.memberId === memberId);
   if (existing !== -1) {
     return existing + 1;
@@ -142,6 +145,7 @@ export function reportAnswer(
   if (!answer || !member || typeof correct !== "boolean" || typeof makePublic !== "boolean") {
     throw new Error("Invalid report");
   }
+  // 同一申告の再送では加点を繰り返さず、申告内容の変更は拒否する。
   if (answer.correct !== null) {
     if (answer.correct === correct && answer.public === makePublic) {
       return;
@@ -179,6 +183,7 @@ export function viewRoom(room: Room, memberId: string) {
     throw new Error("Member permission required");
   }
   const question = room.question;
+  // 接続者ごとに送信内容を組み立て、未公開の問題と正答を除外する。
   const showProblem = viewer.role === "host" || room.phase !== "preparing";
   const showSolution = viewer.role === "host" || room.phase === "revealed";
   return {

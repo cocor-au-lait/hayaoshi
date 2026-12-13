@@ -19,6 +19,7 @@ interface StoredRoom {
   expiresAt: number;
 }
 
+// 呼び出し時に期限を検証する。期限切れデータの自動削除は別途実装する。
 function activeRoom(state: StoredRoom): Room {
   if (!state.room || Date.now() >= state.expiresAt) {
     throw new Error("Room is unavailable");
@@ -28,6 +29,7 @@ function activeRoom(state: StoredRoom): Room {
 
 const initialState: StoredRoom = { room: null, expiresAt: 0 };
 
+// Void がメソッドを直列実行し、正常終了時に状態を保存する。
 export const QuizRoom = defineDurableState({
   initialState,
   methods: {

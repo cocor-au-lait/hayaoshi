@@ -25,6 +25,7 @@ export default function HomePage() {
     mode: "create" | "player" | "spectator";
   } | null>(null);
 
+  // サーバー描画と初回表示を一致させ、ブラウザー側で候補を抽選する。
   useEffect(() => {
     shuffleRoom();
     shuffleHost();

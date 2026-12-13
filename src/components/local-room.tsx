@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 
+// サーバーから受け取る状態を検証してから画面に反映する。
 const roomSchema = z.object({
   phase: z.enum(["preparing", "open", "closed", "revealed", "finished"]),
   started: z.boolean(),
@@ -106,6 +107,7 @@ export function LocalRoom({ code, memberId, name, icon, mode, onLeave }: Props) 
   const myAnswer = current?.answers.find((item) => item.memberId === memberId);
 
   useEffect(() => {
+    // 入力中のスペースとキーの自動リピートを早押しとして扱わない。
     function onKey(event: KeyboardEvent) {
       if (
         event.code !== "Space" ||
