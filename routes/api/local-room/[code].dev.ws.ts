@@ -7,6 +7,7 @@ import {
   finishRoom,
   nextQuestion,
   prepareQuestion,
+  questionImageKey,
   reportAnswer,
   removeQuestion,
   revealAnswer,
@@ -14,7 +15,7 @@ import {
   viewRoom,
   writeAnswer,
 } from "../../../src/lib/game";
-import type { Member, Room } from "../../../src/lib/game";
+import type { Member, Question, Room } from "../../../src/lib/game";
 import { decodeQuestionImage } from "../../../src/lib/question-image";
 
 const ClientMessage = z.object({
@@ -50,6 +51,7 @@ const ClientMessage = z.object({
   solution: z.string().max(1000).optional(),
   kind: z.enum(["text", "image"]).optional(),
   imageData: z.string().max(2_800_000).optional(),
+  removeImage: z.boolean().optional(),
   correct: z.boolean().optional(),
 });
 
@@ -67,7 +69,7 @@ const errorMessages = {
   "Host permission required": "この操作はホストだけが行えます。",
   "Player permission required": "早押しは参戦者だけが行えます。",
   "Question is no longer active": "問題の状態が変わりました。画面を確認してから操作してください。",
-  "Invalid question": "問題文または画像と正答を入力してください。",
+  "Invalid question": "問題文と正答を入力してください。",
   "Invalid image": "画像を読み取れません。2 MiB 以下の PNG 画像を選び直してください。",
   "Image unavailable": "画像を取得できません。ルームの状態を確認してください。",
   "Too many questions": "問題は 20 問まで登録できます。",
@@ -230,8 +232,8 @@ export default defineRoom({
           }
           // 閉鎖を先に保存し、通知後の入室や操作で部屋を再利用できないようにする。
           const images = (room.questions ?? (room.question ? [room.question] : []))
-            .filter((question) => question.kind === "image")
-            .map((question) => question.content);
+            .map(questionImageKey)
+            .filter((key): key is string => key !== undefined);
           const pending = (await ctx.storage.get<Array<string>>("imageCleanup")) ?? [];
           if (images.length || pending.length) {
             await ctx.env.QUIZ_IMAGES.delete([...images, ...pending]);
@@ -247,40 +249,37 @@ export default defineRoom({
         const questionId = event.questionId ?? "";
         switch (event.type) {
           case "prepare": {
-            const existing = room.questions?.find((item) => item.id === questionId);
-            const kind = event.kind ?? "text";
-            let content = event.text ?? "";
-            if (kind === "image") {
-              if (room.hostId !== event.memberId) {
-                throw new Error("Host permission required");
-              }
-              if (event.imageData) {
-                const bytes = decodeQuestionImage(event.imageData);
-                content = "local/" + crypto.randomUUID() + ".png";
-                prepareQuestion(room, event.memberId, {
-                  id: questionId,
-                  kind,
-                  content,
-                  solution: event.solution ?? "",
-                });
-                rollbackImage = content;
-                await ctx.env.QUIZ_IMAGES.put(content, bytes, {
-                  httpMetadata: { contentType: "image/png" },
-                });
-              } else if (existing?.kind === "image") {
-                content = existing.content;
-              } else {
-                throw new Error("Invalid image");
-              }
+            if (room.hostId !== event.memberId) {
+              throw new Error("Host permission required");
             }
-            prepareQuestion(room, event.memberId, {
+            const existing =
+              room.questions?.find((item) => item.id === questionId) ??
+              (room.question?.id === questionId ? room.question : undefined);
+            const oldImage = questionImageKey(existing);
+            let imageKey = event.removeImage ? undefined : oldImage;
+            let bytes: Uint8Array | undefined;
+            if (event.imageData) {
+              bytes = decodeQuestionImage(event.imageData);
+              imageKey = "local/" + crypto.randomUUID() + ".png";
+            }
+            const question: Omit<Question, "answers"> = {
               id: questionId,
-              kind,
-              content,
+              kind: "text",
+              content: event.text ?? "",
               solution: event.solution ?? "",
-            });
-            if (existing?.kind === "image" && existing.content !== content) {
-              previousImage = existing.content;
+            };
+            if (imageKey) {
+              question.imageKey = imageKey;
+            }
+            prepareQuestion(room, event.memberId, question);
+            if (bytes && imageKey) {
+              rollbackImage = imageKey;
+              await ctx.env.QUIZ_IMAGES.put(imageKey, bytes, {
+                httpMetadata: { contentType: "image/png" },
+              });
+            }
+            if (oldImage && oldImage !== imageKey) {
+              previousImage = oldImage;
             }
             break;
           }
@@ -290,7 +289,7 @@ export default defineRoom({
               (room.question?.id === questionId ? room.question : undefined);
             if (
               !current ||
-              current.kind !== "image" ||
+              !questionImageKey(current) ||
               (room.hostId !== event.memberId &&
                 (room.phase === "preparing" ||
                   room.phase === "finished" ||
@@ -298,7 +297,11 @@ export default defineRoom({
             ) {
               throw new Error("Image unavailable");
             }
-            const object = await ctx.env.QUIZ_IMAGES.get(current.content);
+            const key = questionImageKey(current);
+            if (!key) {
+              throw new Error("Image unavailable");
+            }
+            const object = await ctx.env.QUIZ_IMAGES.get(key);
             if (!object) {
               throw new Error("Image unavailable");
             }
@@ -315,9 +318,10 @@ export default defineRoom({
             return;
           }
           case "remove":
-            previousImage = room.questions?.find(
-              (item) => item.id === questionId && item.kind === "image",
-            )?.content;
+            previousImage = questionImageKey(
+              room.questions?.find((item) => item.id === questionId) ??
+                (room.question?.id === questionId ? room.question : undefined),
+            );
             removeQuestion(room, event.memberId, questionId);
             break;
           case "start":

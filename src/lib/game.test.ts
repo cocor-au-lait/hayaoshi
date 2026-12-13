@@ -77,4 +77,36 @@ describe("room progression", () => {
     expect(state.phase).toBe("finished");
     expect(state.members[1]?.score).toBe(1);
   });
+  test("問題文と画像を開始前は隠し、開始後は同時に表示する", () => {
+    const state = room();
+    addMember(state, { id: "p", name: "たぬき", icon: "raccoon", role: "player", score: 0 });
+    prepareQuestion(state, "h", {
+      id: "q",
+      kind: "text",
+      content: "問題文",
+      imageKey: "image.png",
+      solution: "答え",
+    });
+    expect(viewRoom(state, "p").question).toBeNull();
+    expect(viewRoom(state, "p").questions).toEqual([]);
+    startQuestion(state, "h");
+    expect(viewRoom(state, "p").question?.content).toBe("問題文");
+    expect(viewRoom(state, "p").question?.imageKey).toBe("image.png");
+    expect(viewRoom(state, "p").question?.solution).toBeUndefined();
+  });
+
+  test("旧形式の画像問題を復元する", () => {
+    const state = room();
+    addMember(state, { id: "p", name: "たぬき", icon: "raccoon", role: "player", score: 0 });
+    state.question = {
+      id: "old",
+      kind: "image",
+      content: "old.png",
+      solution: "答え",
+      answers: [],
+    };
+    startQuestion(state, "h");
+    expect(viewRoom(state, "p").question?.content).toBe("");
+    expect(viewRoom(state, "p").question?.imageKey).toBe("old.png");
+  });
 });

@@ -19,6 +19,7 @@ export interface Question {
   id: string;
   kind: "text" | "image";
   content: string;
+  imageKey?: string;
   solution: string;
   answers: Array<Answer>;
 }
@@ -83,6 +84,15 @@ function roomQuestions(room: Room): Array<Question> {
   room.questions ??= room.question ? [room.question] : [];
   room.questionIndex ??= 0;
   return room.questions;
+}
+
+// 旧形式の画像問題も、保存済みの画像キーとして読み出す。
+export function questionImageKey(question: Question | undefined): string | undefined {
+  return question?.imageKey ?? (question?.kind === "image" ? question.content : undefined);
+}
+
+function questionText(question: Question): string {
+  return question.kind === "image" ? "" : question.content;
 }
 
 export function prepareQuestion(
@@ -244,11 +254,12 @@ export function viewRoom(room: Room, memberId: string) {
         : Math.min((room.questionIndex ?? 0) + 1, room.questions?.length ?? 1),
     questions:
       viewer.role === "host" && room.phase === "preparing"
-        ? roomQuestions(room).map(({ id, kind, content, solution }) => ({
-            id,
-            kind,
-            content,
-            solution,
+        ? roomQuestions(room).map((item) => ({
+            id: item.id,
+            kind: item.kind,
+            content: questionText(item),
+            imageKey: questionImageKey(item),
+            solution: item.solution,
           }))
         : [],
     members: room.members.map(({ id, name, icon, role, score }) => ({
@@ -263,7 +274,8 @@ export function viewRoom(room: Room, memberId: string) {
         ? {
             id: question.id,
             kind: question.kind,
-            content: question.content,
+            content: questionText(question),
+            imageKey: questionImageKey(question),
             solution: showSolution ? question.solution : undefined,
             answers: question.answers.map((answer, index) => ({
               memberId: answer.memberId,
