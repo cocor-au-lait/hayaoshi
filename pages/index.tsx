@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { LocalRoom } from "@/components/local-room";
+import { HostAuth } from "@/components/host-auth";
 import { animals } from "@/lib/avatars";
 import "./style.css";
 
@@ -306,6 +307,7 @@ export default function HomePage() {
           <p className="mt-1 mb-6 text-sm leading-7 text-muted-foreground">
             ホストになって、クイズをはじめよう。
           </p>
+          {!import.meta.env.DEV && <HostAuth />}
           <label className="mt-4 mb-2 block text-sm font-medium" htmlFor="room-name">
             へやの名前
           </label>
