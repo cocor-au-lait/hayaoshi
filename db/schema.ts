@@ -9,3 +9,10 @@ export const messages = sqliteTable("messages", {
     .notNull()
     .default(sql`(datetime('now'))`),
 });
+
+// ホストごとに有効なルームを一つだけ確保し、招待コードの衝突を防ぐ。
+export const hostRooms = sqliteTable("host_rooms", {
+  hostId: text("host_id").primaryKey(),
+  code: text("code").notNull().unique(),
+  expiresAt: integer("expires_at").notNull(),
+});
