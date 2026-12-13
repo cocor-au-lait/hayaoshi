@@ -1,0 +1,51 @@
+{
+  "name": "hayaoshi",
+  "version": "1.0.0",
+  "description": "Void を用いた早押しクイズ",
+  "scripts": {
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "postinstall": "void prepare"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cocor-au-lait/hayaoshi.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/cocor-au-lait/hayaoshi/issues"
+  },
+  "homepage": "https://github.com/cocor-au-lait/hayaoshi#readme",
+  "packageManager": "npm@11.21.3",
+  "engines": {
+    "node": "^24.22.0 || >=26.12.0"
+  },
+  "private": true,
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.2.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@void/react": "1.14.0",
+    "oxc-transform-react": ">=0.152.0 <0.157.0",
+    "typescript": "^7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+    "vite-plus": "1.9.0",
+    "void": "1.14.0"
+  },
+  "dependencies": {
+    "hono": "^4.11.9",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "vite": "$vite"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "onFail": "download"
+    }
+  }
+}
